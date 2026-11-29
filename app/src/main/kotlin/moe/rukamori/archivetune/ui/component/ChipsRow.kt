@@ -10,7 +10,9 @@ package moe.rukamori.archivetune.ui.component
 import android.annotation.SuppressLint
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandIn
 import androidx.compose.animation.fadeIn
@@ -50,6 +52,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import moe.rukamori.archivetune.LocalAnimationsDisabled
 import moe.rukamori.archivetune.R
 import moe.rukamori.archivetune.ui.screens.OptionStats
 
@@ -74,6 +77,13 @@ fun <E> ChipsRow(
         chips.forEach { (value, label) ->
             val isSelected = currentValue == value
             val iconRes = icons[value]
+            val disableAnimations = LocalAnimationsDisabled.current
+            val chipCorner by animateDpAsState(
+                targetValue = if (isSelected) 14.dp else 26.dp,
+                animationSpec = if (disableAnimations) snap() else tween(durationMillis = 180),
+                label = "sonoraChipCorner",
+            )
+            val chipShape = remember(chipCorner) { SonoraContinuousShape(chipCorner) }
 
             FilterChip(
                 selected = isSelected,
@@ -94,7 +104,7 @@ fun <E> ChipsRow(
                         )
                     }
                 },
-                shape = RoundedCornerShape(if (currentValue == value) 16.dp else 28.dp),
+                shape = chipShape,
                 border = null,
                 colors =
                     FilterChipDefaults.filterChipColors(
@@ -103,6 +113,12 @@ fun <E> ChipsRow(
                         selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
                         selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
                     ),
+                modifier =
+                    if (isSelected) {
+                        Modifier.sonoraGlassRim(shape = chipShape, width = 0.8.dp, intensity = 0.75f)
+                    } else {
+                        Modifier
+                    },
             )
 
             Spacer(Modifier.width(8.dp))

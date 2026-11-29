@@ -1874,17 +1874,18 @@ fun PlayerControlsContent(
     val currentSong by playerConnection.currentSong.collectAsState(initial = null)
     val currentSongLiked = currentSong?.song?.liked == true
 
+    val motionScheme = MaterialTheme.motionScheme
     val playPauseRoundness by animateDpAsState(
-        targetValue = if (isPlaying) 24.dp else 36.dp,
-        animationSpec = tween(durationMillis = 90, easing = LinearEasing),
+        targetValue = if (isPlaying) 22.dp else 36.dp,
+        animationSpec = motionScheme.fastSpatialSpec(),
         label = "playPauseRoundness",
     )
 
-    PlayerControlsLayout(
-        landscape = landscape,
-        playbackContent = {
-            PlayerTransportGlass(glassState) {
-            PlayerPlaybackControls(
+    PlayerTransportGlass(glassState) {
+        PlayerControlsLayout(
+            landscape = landscape,
+            playbackContent = {
+                PlayerPlaybackControls(
                     playerDesignStyle = playerDesignStyle,
                     playbackState = playbackState,
                     isPlaying = isPlaying,
@@ -1900,7 +1901,6 @@ fun PlayerControlsContent(
                     playerConnection = playerConnection,
                     currentSongLiked = currentSongLiked,
                 )
-            }
             },
         ) {
         Row(
@@ -1959,7 +1959,7 @@ fun PlayerControlsContent(
             textBackgroundColor = textBackgroundColor,
             showRemainingTime = playerDesignStyle == PlayerDesignStyle.V7,
             centerContent =
-                if (playerDesignStyle == PlayerDesignStyle.V7 && currentFormat != null) {
+                if (currentFormat != null) {
                     {
                         val codec = currentFormat.mimeType.substringAfter("/").uppercase()
                         val label =
@@ -1971,25 +1971,28 @@ fun PlayerControlsContent(
                                 codec.contains("VORBIS") -> "Vorbis"
                                 else -> codec
                             }
+                        val badgeShape = remember { moe.rukamori.archivetune.ui.component.SonoraContinuousShape(percent = 50) }
                         Surface(
-                            shape = RoundedCornerShape(4.dp),
-                            color = textBackgroundColor.copy(alpha = 0.12f),
+                            shape = badgeShape,
+                            color = textBackgroundColor.copy(alpha = 0.14f),
+                            modifier = Modifier.sonoraGlassRim(shape = badgeShape, width = 0.6.dp, intensity = 0.65f),
                         ) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
                                 ) {
                                     Icon(
                                         painter = painterResource(R.drawable.graphic_eq),
                                         contentDescription = null,
-                                        modifier = Modifier.size(14.dp),
-                                        tint = textBackgroundColor.copy(alpha = 0.8f),
+                                        modifier = Modifier.size(13.dp),
+                                        tint = textBackgroundColor.copy(alpha = 0.88f),
                                     )
                                     Spacer(Modifier.width(4.dp))
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = textBackgroundColor.copy(alpha = 0.8f),
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = textBackgroundColor.copy(alpha = 0.88f),
                                     )
                                 }
                             }
@@ -2000,6 +2003,7 @@ fun PlayerControlsContent(
             )
 
             Spacer(Modifier.height(12.dp))
+        }
     }
 }
 

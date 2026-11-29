@@ -1,11 +1,13 @@
 # Sonora
 
-Music for **DescartesOS**, with Material 3 Expressive styling, a glass player, and a redesigned setup and lyrics menu.
+Sonora is the expressive Material 3 & Liquid Glass music player for **DescartesOS**, developed by [lostsignal-502](https://github.com/lostsignal-502).
 
-Developed by [lostsignal-502](https://github.com/lostsignal-502).
+## Highlights
 
-Built on [ArchiveTune](https://github.com/rukamori/ArchiveTune) by Rukamori and contributors, with glass and lyrics adaptations from [BitChord](https://github.com/kushagrasinghx/BitChord) and [SimpMusic](https://github.com/maxrave-dev/SimpMusic).
+- **Material 3 Expressive (M3E)**: Continuous squircle geometry, spring-driven motion physics, dynamic color palettes, and expressive section layouts.
+- **Liquid Glass Architecture**: Real refractive Haze 2.0 glass transport console, floating liquid-glass navigation dock, luminous glass capsule miniplayer, and directional specular rim highlights (with continuous-corner geometry and glass rim adaptations from [BitChord](https://github.com/kushagrasinghx/BitChord) and inline lyrics timing from [SimpMusic](https://github.com/maxrave-dev/SimpMusic)).
+- **Performance Optimized**: Single-clock color scheme interpolation, deferred draw-phase progress rendering, tuned Coil memory/disk caching, and blur-disable fallbacks.
 
-Licensed under [GPL-3.0](LICENSE). Copyright © Rukamori and ArchiveTune contributors for their original contributions.
+## License
 
-ROM module: `Sonora` at `packages/apps/Sonora`. Builds import `prebuilt/Sonora.apk`.
+Licensed under [GPL-3.0](LICENSE).

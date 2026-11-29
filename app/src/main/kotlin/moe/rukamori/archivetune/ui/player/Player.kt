@@ -350,7 +350,7 @@ fun BottomSheetPlayer(
 
     val storedPlayerBackground by rememberEnumPreference(
         key = PlayerBackgroundStyleKey,
-        defaultValue = PlayerBackgroundStyle.GRADIENT,
+        defaultValue = PlayerBackgroundStyle.GLOW,
     )
     val playerUsesFixedBackground =
         playerDesignStyle == PlayerDesignStyle.V8 || playerDesignStyle == PlayerDesignStyle.V9 || playerDesignStyle == PlayerDesignStyle.V10
@@ -475,10 +475,19 @@ fun BottomSheetPlayer(
     }
 
     var position by rememberSaveable(mediaMetadata?.id) {
-        mutableLongStateOf(playerConnection.player.currentPosition)
+        val matchesCurrent = playerConnection.player.currentMediaItem?.mediaId == mediaMetadata?.id
+        mutableLongStateOf(if (matchesCurrent) playerConnection.player.currentPosition.coerceAtLeast(0L) else 0L)
     }
     var duration by rememberSaveable(mediaMetadata?.id) {
-        mutableLongStateOf(playerConnection.player.duration)
+        val matchesCurrent = playerConnection.player.currentMediaItem?.mediaId == mediaMetadata?.id
+        val metaDuration = (mediaMetadata?.duration?.toLong() ?: 0L) * 1000L
+        mutableLongStateOf(
+            if (matchesCurrent && playerConnection.player.duration > 0L && playerConnection.player.duration != C.TIME_UNSET) {
+                playerConnection.player.duration
+            } else {
+                metaDuration
+            },
+        )
     }
     var lyricsSyncOffset by rememberSaveable(mediaMetadata?.id) {
         mutableIntStateOf(0)
@@ -894,7 +903,7 @@ fun BottomSheetPlayer(
         val startTime = SystemClock.elapsedRealtime()
         if (playbackState == STATE_READY) {
             while (isActive) {
-                delay(if (aodModeEnabled) 500L else 100L)
+                delay(if (aodModeEnabled) 500L else 250L)
                 val isTransitioning = playerConnection.player.currentMediaItem?.mediaId != mediaMetadata?.id
                 val currentPlayerPosition = playerConnection.player.currentPosition
                 val currentPlayerDuration = playerConnection.player.duration
@@ -940,9 +949,14 @@ fun BottomSheetPlayer(
                 val metaDuration = it.duration.toLong() * 1000
                 duration = if (metaDuration > 0) metaDuration else 0L
             }
-            val currentPlayerPosition = playerConnection.player.currentPosition
-            if (sliderPosition == null && currentPlayerPosition > 0L) {
-                position = currentPlayerPosition
+            val matchesCurrent = playerConnection.player.currentMediaItem?.mediaId == mediaMetadata?.id
+            if (sliderPosition == null) {
+                position =
+                    if (matchesCurrent) {
+                        playerConnection.player.currentPosition.coerceAtLeast(0L)
+                    } else {
+                        0L
+                    }
             }
         }
     }

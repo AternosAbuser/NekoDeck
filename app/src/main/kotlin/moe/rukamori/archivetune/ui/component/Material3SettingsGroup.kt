@@ -47,12 +47,14 @@ fun Material3SettingsGroup(
         }
 
         // Settings card
+        val groupShape = androidx.compose.runtime.remember { SonoraContinuousShape(28.dp) }
         Card(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .animateContentSize(),
-            shape = MaterialTheme.shapes.extraLarge,
+                    .animateContentSize()
+                    .sonoraGlassRim(shape = groupShape, width = 0.75.dp, intensity = 0.45f),
+            shape = groupShape,
             colors =
                 CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
@@ -80,11 +82,13 @@ private fun Material3SettingsItemRow(
     showDivider: Boolean,
 ) {
     Column {
+        val rowShape = androidx.compose.runtime.remember { SonoraContinuousShape(20.dp) }
+        val iconShape = androidx.compose.runtime.remember { SonoraContinuousShape(16.dp) }
         Row(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
+                    .clip(rowShape)
                     .then(if (item.onClick != null) Modifier.focusable() else Modifier)
                     .clickable(
                         enabled = item.onClick != null,
@@ -97,13 +101,13 @@ private fun Material3SettingsItemRow(
                 Box(
                     modifier =
                         Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(18.dp))
+                            .size(46.dp)
+                            .clip(iconShape)
                             .background(
-                                MaterialTheme.colorScheme.primary.copy(
-                                    alpha = if (item.isHighlighted) 0.15f else 0.1f,
+                                MaterialTheme.colorScheme.primaryContainer.copy(
+                                    alpha = if (item.isHighlighted) 0.78f else 0.55f,
                                 ),
-                            ),
+                            ).sonoraGlassRim(shape = iconShape, width = 0.6.dp, intensity = 0.5f),
                     contentAlignment = Alignment.Center,
                 ) {
                     if (item.showBadge) {

@@ -42,6 +42,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
@@ -100,6 +103,7 @@ public fun MediaDetailHero(
                 .heightIn(min = MediaDetailHeroMinHeight)
                 .background(surfaceColor),
     ) {
+        val framedArtShape = remember { SonoraContinuousShape(28.dp) }
         if (thumbnailUrl != null) {
             AsyncImage(
                 model =
@@ -111,7 +115,7 @@ public fun MediaDetailHero(
                     ),
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize(),
+                modifier = Modifier.matchParentSize().blur(36.dp),
             )
         } else {
             Box(
@@ -136,10 +140,9 @@ public fun MediaDetailHero(
                     .matchParentSize()
                     .background(
                         Brush.verticalGradient(
-                            0f to Color.Black.copy(alpha = 0.42f),
-                            0.18f to Color.Transparent,
-                            0.42f to Color.Transparent,
-                            0.72f to surfaceColor.copy(alpha = 0.78f),
+                            0f to surfaceColor.copy(alpha = 0.25f),
+                            0.35f to surfaceColor.copy(alpha = 0.42f),
+                            0.74f to surfaceColor.copy(alpha = 0.86f),
                             1f to surfaceColor,
                         ),
                     ),
@@ -153,12 +156,40 @@ public fun MediaDetailHero(
                     .widthIn(max = MediaDetailContentMaxWidth)
                     .padding(
                         start = MediaDetailHorizontalPadding,
-                        top = systemBarsTopPadding + AppBarHeight + 96.dp,
+                        top = systemBarsTopPadding + AppBarHeight + 18.dp,
                         end = MediaDetailHorizontalPadding,
                         bottom = 24.dp,
                     ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
+            if (thumbnailUrl != null) {
+                Box(
+                    modifier =
+                        Modifier
+                            .padding(bottom = 18.dp)
+                            .size(216.dp)
+                            .shadow(
+                                elevation = 18.dp,
+                                shape = framedArtShape,
+                                ambientColor = Color.Black.copy(alpha = 0.38f),
+                                spotColor = Color.Black.copy(alpha = 0.32f),
+                            ).clip(framedArtShape)
+                            .sonoraGlassRim(shape = framedArtShape, width = 1.2.dp, intensity = 0.95f),
+                ) {
+                    AsyncImage(
+                        model =
+                            thumbnailUrl.resize(
+                                width = MediaDetailHeroArtworkSizePx,
+                                height = MediaDetailHeroArtworkSizePx,
+                                sizeBuckets = MediaDetailHeroArtworkSizeBuckets,
+                                ytimgResizePolicy = YtimgResizePolicy.PreserveOriginal,
+                            ),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
+            }
             Text(
                 text = title,
                 style = MaterialTheme.typography.headlineLarge,

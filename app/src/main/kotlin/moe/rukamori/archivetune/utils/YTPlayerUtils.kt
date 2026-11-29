@@ -131,8 +131,8 @@ object YTPlayerUtils {
      */
     private val STREAM_FALLBACK_CLIENTS: Array<YouTubeClient> =
         arrayOf(
-            VISIONOS,
             ANDROID_VR_1_65_10,
+            VISIONOS,
             WEB_REMIX,
             WEB,
             MWEB,

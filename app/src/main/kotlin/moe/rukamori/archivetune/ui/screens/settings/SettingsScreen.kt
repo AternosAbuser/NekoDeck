@@ -14,15 +14,29 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import moe.rukamori.archivetune.ui.component.SonoraContinuousShape
+import moe.rukamori.archivetune.ui.component.sonoraGlassRim
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -163,6 +177,69 @@ fun SettingsScreen(
                     bottom = SettingsDimensions.ScreenBottomPadding,
                 ),
         ) {
+            item(key = "sonora_settings_hero", contentType = "settings_hero") {
+                val heroShape = remember { SonoraContinuousShape(28.dp) }
+                val iconShape = remember { SonoraContinuousShape(16.dp) }
+                val colors = MaterialTheme.colorScheme
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = SettingsDimensions.ScreenHorizontalPadding)
+                            .padding(bottom = SettingsDimensions.SectionSpacing)
+                            .clip(heroShape)
+                            .background(
+                                brush =
+                                    Brush.linearGradient(
+                                        listOf(
+                                            colors.primaryContainer.copy(alpha = 0.88f),
+                                            colors.tertiaryContainer.copy(alpha = 0.72f),
+                                        ),
+                                    ),
+                                shape = heroShape,
+                            ).sonoraGlassRim(shape = heroShape, width = 1.dp, intensity = 0.75f)
+                            .clickable { navController.navigate("settings/about") }
+                            .padding(horizontal = 20.dp, vertical = 18.dp),
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(50.dp)
+                                .clip(iconShape)
+                                .background(
+                                    Brush.linearGradient(listOf(colors.primary, colors.tertiary)),
+                                    iconShape,
+                                ).sonoraGlassRim(shape = iconShape, width = 0.8.dp, intensity = 0.85f),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.about_appbar),
+                            contentDescription = null,
+                            tint = colors.onPrimary,
+                            modifier = Modifier.size(30.dp),
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = colors.onPrimaryContainer,
+                        )
+                        Text(
+                            text = "${stringResource(R.string.sonora_identity)} · v${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = colors.onPrimaryContainer.copy(alpha = 0.78f),
+                        )
+                    }
+                }
+            }
+
             if (hasUpdate && !isUpdateDismissed) {
                 item(key = "update", contentType = "settings_banner") {
                     SettingsUpdateBanner(

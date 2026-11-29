@@ -39,6 +39,7 @@ import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import moe.rukamori.archivetune.ui.component.SonoraContinuousShape
 import moe.rukamori.archivetune.ui.component.sonoraGlassRim
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -426,12 +427,29 @@ fun Thumbnail(
                                     },
                             contentAlignment = Alignment.Center,
                         ) {
+                            val artworkShape =
+                                remember(thumbnailCornerRadius) {
+                                    SonoraContinuousShape(thumbnailCornerRadius.dp)
+                                }
+                            val isPlayingState by playerConnection.isPlaying.collectAsState()
+                            val artworkScale by androidx.compose.animation.core.animateFloatAsState(
+                                targetValue = if (isPlayingState) 1f else 0.92f,
+                                animationSpec = androidx.compose.animation.core.spring(
+                                    dampingRatio = 0.72f,
+                                    stiffness = 380f,
+                                ),
+                                label = "sonoraArtworkBreathScale",
+                            )
                             Box(
                                 modifier =
                                     Modifier
                                         .size(artworkSize)
-                                        .clip(RoundedCornerShape(thumbnailCornerRadius.dp))
-                                        .sonoraGlassRim(RoundedCornerShape(thumbnailCornerRadius.dp)),
+                                        .graphicsLayer {
+                                            scaleX = artworkScale
+                                            scaleY = artworkScale
+                                        }
+                                        .clip(artworkShape)
+                                        .sonoraGlassRim(artworkShape, width = 1.2.dp, intensity = 1.0f),
                             ) {
                                 if (hidePlayerThumbnail) {
                                     // Show app logo when thumbnail is hidden

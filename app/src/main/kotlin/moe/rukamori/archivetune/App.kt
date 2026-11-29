@@ -19,6 +19,7 @@ import coil3.PlatformContext
 import coil3.SingletonImageLoader
 import coil3.disk.DiskCache
 import coil3.disk.directory
+import coil3.memory.MemoryCache
 import coil3.request.CachePolicy
 import coil3.request.allowHardware
 import coil3.request.crossfade
@@ -124,7 +125,9 @@ class App :
         BotGuardTokenGenerator.initialize(this)
         PreferenceStore.start(this)
         LeakCanaryController.initialize(this)
-        Timber.plant(Timber.DebugTree())
+        if (BuildConfig.DEBUG) {
+            Timber.plant(Timber.DebugTree())
+        }
         try {
             Timber.plant(
                 moe.rukamori.archivetune.utils
@@ -174,7 +177,7 @@ class App :
 
     private fun initializeCriticalSync() {
         startCanvasPolicy.start(applicationScope)
-        PaxsenixLyrics.setUserAgent("ArchiveTune", BuildConfig.VERSION_NAME)
+        PaxsenixLyrics.setUserAgent("Sonora", BuildConfig.VERSION_NAME)
 
         val locale = Locale.getDefault()
         val languageTag = locale.toLanguageTag().replace("-Hant", "")
@@ -381,8 +384,14 @@ class App :
 
         return ImageLoader
             .Builder(this)
-            .crossfade(true)
+            .crossfade(160)
             .allowHardware(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
+            .memoryCache {
+                MemoryCache
+                    .Builder()
+                    .maxSizePercent(this, 0.25)
+                    .build()
+            }
             .diskCache(diskCache)
             .diskCachePolicy(imageCacheConfig.policy)
             .components {

@@ -144,8 +144,8 @@ fun LibraryScreen(
 
     val density = LocalDensity.current
     val configuration = LocalConfiguration.current
-    val tonalStart = MaterialTheme.colorScheme.primaryContainer
-    val tonalMiddle = MaterialTheme.colorScheme.secondaryContainer
+    val tonalStart = MaterialTheme.colorScheme.primary
+    val tonalMiddle = MaterialTheme.colorScheme.tertiary
 
     Box(
         modifier =
@@ -160,16 +160,25 @@ fun LibraryScreen(
                 modifier =
                     Modifier
                         .fillMaxWidth()
-                        .height(430.dp)
+                        .height(460.dp)
                         .align(Alignment.TopCenter)
                         .drawWithCache {
-                            val brush =
-                                Brush.verticalGradient(
-                                    0f to tonalStart.copy(alpha = 0.30f),
-                                    0.42f to tonalMiddle.copy(alpha = 0.14f),
-                                    1f to Color.Transparent,
+                            val leftAurora =
+                                Brush.radialGradient(
+                                    colors = listOf(tonalStart.copy(alpha = 0.22f), Color.Transparent),
+                                    center = androidx.compose.ui.geometry.Offset(size.width * 0.20f, 92.dp.toPx()),
+                                    radius = size.width * 0.85f,
                                 )
-                            onDrawBehind { drawRect(brush) }
+                            val rightAurora =
+                                Brush.radialGradient(
+                                    colors = listOf(tonalMiddle.copy(alpha = 0.16f), Color.Transparent),
+                                    center = androidx.compose.ui.geometry.Offset(size.width * 0.86f, 240.dp.toPx()),
+                                    radius = size.width * 0.78f,
+                                )
+                            onDrawBehind {
+                                drawRect(leftAurora)
+                                drawRect(rightAurora)
+                            }
                         },
             )
         }

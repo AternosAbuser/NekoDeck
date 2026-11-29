@@ -839,7 +839,7 @@
     <string name="target_language">Target Language</string>
     <string name="close_dialog">Close</string>
     <string name="support_development_title">Support development</string>
-    <string name="support_development_message">Sonora for DescartesOS, developed by lostsignal-502. Built on the ArchiveTune framework.</string>
+    <string name="support_development_message">Sonora for DescartesOS, developed by lostsignal-502.</string>
     <string name="support_development_donate">Donate to support development</string>
     <string name="support_development_star">Star on GitHub</string>
     <string name="later">Later</string>

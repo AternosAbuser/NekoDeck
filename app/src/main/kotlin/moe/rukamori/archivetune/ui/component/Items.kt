@@ -21,6 +21,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.Orientation
@@ -145,6 +146,9 @@ import moe.rukamori.archivetune.utils.reportException
 import kotlin.math.roundToInt
 
 const val ActiveBoxAlpha = 0.6f
+val SonoraActiveRowShape = SonoraContinuousShape(20.dp)
+private val SonoraGridCardShape = SonoraContinuousShape(22.dp)
+private val SonoraGridArtworkShape = SonoraContinuousShape(16.dp)
 
 @Composable
 inline fun ListItem(
@@ -181,12 +185,15 @@ inline fun ListItem(
             modifier
                 .focusable()
                 .height(ListItemHeight)
-                .padding(horizontal = 8.dp)
+                .padding(horizontal = 12.dp, vertical = 2.dp)
                 .then(
                     if (isActive && showActiveContainer) {
-                        Modifier
-                            .clip(RoundedCornerShape(12.dp))
-                            .background(MaterialTheme.colorScheme.secondaryContainer)
+                        Modifier.sonoraLightweightGlass(
+                            shape = SonoraActiveRowShape,
+                            tintColor = MaterialTheme.colorScheme.primaryContainer,
+                            alpha = 0.62f,
+                            rimIntensity = 0.85f,
+                        )
                     } else {
                         Modifier
                     },
@@ -271,33 +278,44 @@ fun GridItem(
     thumbnailRatio: Float = 1f,
     fillMaxWidth: Boolean = false,
 ) {
+    val hairlineColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.32f)
     Column(
         modifier =
-            if (fillMaxWidth) {
-                modifier
-                    .focusable()
-                    .padding(12.dp)
-                    .fillMaxWidth()
-            } else {
-                modifier
-                    .focusable()
-                    .padding(12.dp)
-                    .width(GridThumbnailHeight * thumbnailRatio)
-            },
+            (
+                if (fillMaxWidth) {
+                    modifier
+                        .focusable()
+                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                        .fillMaxWidth()
+                } else {
+                    modifier
+                        .focusable()
+                        .padding(horizontal = 6.dp, vertical = 6.dp)
+                        .width(GridThumbnailHeight * thumbnailRatio + 16.dp)
+                }
+            ).clip(SonoraGridCardShape)
+                .background(
+                    color = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = 0.82f),
+                    shape = SonoraGridCardShape,
+                ).border(width = 0.75.dp, color = hairlineColor, shape = SonoraGridCardShape)
+                .padding(8.dp),
     ) {
         BoxWithConstraints(
             contentAlignment = Alignment.Center,
             modifier =
-                if (fillMaxWidth) {
-                    Modifier.fillMaxWidth()
-                } else {
-                    Modifier.height(GridThumbnailHeight)
-                }.aspectRatio(thumbnailRatio),
+                (
+                    if (fillMaxWidth) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier.height(GridThumbnailHeight)
+                    }
+                ).aspectRatio(thumbnailRatio)
+                    .clip(SonoraGridArtworkShape),
         ) {
             thumbnailContent()
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         title()
 

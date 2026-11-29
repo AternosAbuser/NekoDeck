@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -58,6 +59,7 @@ import moe.rukamori.archivetune.constants.NavigationBarMode
 import moe.rukamori.archivetune.constants.SwipeSensitivityKey
 import moe.rukamori.archivetune.ui.component.FloatingBarBlurBackground
 import moe.rukamori.archivetune.ui.component.FloatingBarGlassBackground
+import moe.rukamori.archivetune.ui.component.SonoraContinuousShape
 import moe.rukamori.archivetune.ui.theme.PlayerColorExtractor
 import moe.rukamori.archivetune.utils.rememberEnumPreference
 import moe.rukamori.archivetune.utils.rememberPreference
@@ -202,13 +204,8 @@ private fun NewMiniPlayer(
     val proximity =
         if (navigationBarMode == NavigationBarMode.CONNECTED) navigationProximityProvider() else 0f
     val miniPlayerShape =
-        remember(proximity) {
-            RoundedCornerShape(
-                topStart = lerp(FloatingBarStandaloneCornerRadius.value, FloatingBarOuterCornerRadius.value, proximity).dp,
-                topEnd = lerp(FloatingBarStandaloneCornerRadius.value, FloatingBarOuterCornerRadius.value, proximity).dp,
-                bottomStart = lerp(FloatingBarStandaloneCornerRadius.value, FloatingBarJunctionCornerRadius.value, proximity).dp,
-                bottomEnd = lerp(FloatingBarStandaloneCornerRadius.value, FloatingBarJunctionCornerRadius.value, proximity).dp,
-            )
+        remember {
+            SonoraContinuousShape(26.dp)
         }
     val constrainToNavigationWidth by remember {
         derivedStateOf { navigationProximityProvider() > 0f }
@@ -309,7 +306,7 @@ private fun MiniPlayerBackground(
     palette: MiniPlayerBackgroundPalette?,
     hazeState: HazeState,
     pureBlack: Boolean,
-    shape: RoundedCornerShape,
+    shape: Shape,
     modifier: Modifier = Modifier,
 ) {
     when (style) {

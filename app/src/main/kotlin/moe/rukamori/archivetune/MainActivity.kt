@@ -70,6 +70,9 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -1175,7 +1178,7 @@ class MainActivity : ComponentActivity() {
 
                     val playerBackground by rememberEnumPreference(
                         key = PlayerBackgroundStyleKey,
-                        defaultValue = PlayerBackgroundStyle.GRADIENT,
+                        defaultValue = PlayerBackgroundStyle.GLOW,
                     )
                     val playerDesignStyle by rememberEnumPreference(
                         key = PlayerDesignStyleKey,
@@ -1858,19 +1861,55 @@ class MainActivity : ComponentActivity() {
                                                             ) + WindowInsetsSides.Top,
                                                         ),
                                                     title = {
-                                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                                            // app icon
-                                                            Icon(
-                                                                painter = painterResource(R.drawable.about_appbar),
-                                                                contentDescription = null,
+                                                        val wordmarkPillShape =
+                                                            remember {
+                                                                moe.rukamori.archivetune.ui.component.SonoraContinuousShape(percent = 50)
+                                                            }
+                                                        val badgeShape =
+                                                            remember {
+                                                                moe.rukamori.archivetune.ui.component.SonoraContinuousShape(12.dp)
+                                                            }
+                                                        val primaryColor = MaterialTheme.colorScheme.primary
+                                                        val tertiaryColor = MaterialTheme.colorScheme.tertiary
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            modifier =
+                                                                Modifier
+                                                                    .clip(wordmarkPillShape)
+                                                                    .background(
+                                                                        color = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.68f),
+                                                                        shape = wordmarkPillShape,
+                                                                    )
+                                                                    .padding(start = 6.dp, end = 14.dp, top = 5.dp, bottom = 5.dp),
+                                                        ) {
+                                                            Box(
                                                                 modifier =
                                                                     Modifier
-                                                                        .size(35.dp)
-                                                                        .padding(end = 3.dp),
-                                                            )
+                                                                        .size(30.dp)
+                                                                        .clip(badgeShape)
+                                                                        .background(
+                                                                            Brush.linearGradient(
+                                                                                listOf(primaryColor, tertiaryColor),
+                                                                            ),
+                                                                            badgeShape,
+                                                                        ),
+                                                                contentAlignment = Alignment.Center,
+                                                            ) {
+                                                                Icon(
+                                                                    painter = painterResource(R.drawable.about_appbar),
+                                                                    contentDescription = null,
+                                                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                                                    modifier = Modifier.size(22.dp),
+                                                                )
+                                                            }
+                                                            Spacer(Modifier.width(9.dp))
                                                             Text(
                                                                 text = stringResource(R.string.app_name),
-                                                                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                                                                style =
+                                                                    MaterialTheme.typography.titleLarge.copy(
+                                                                        fontWeight = FontWeight.ExtraBold,
+                                                                        letterSpacing = (-0.4).sp,
+                                                                    ),
                                                                 maxLines = 1,
                                                                 overflow = TextOverflow.Ellipsis,
                                                             )

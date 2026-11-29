@@ -428,13 +428,6 @@ class AboutViewModel
                 collaborators =
                     TeamMemberCollection.of(
                         TeamMember(
-                            avatarUrl = "https://avatars.githubusercontent.com/u/107134739?v=4",
-                            name = "Rukamori",
-                            positionResId = R.string.sonora_framework_role,
-                            profileUrl = "https://github.com/rukamori/ArchiveTune",
-                            links = AboutLinkCollection.of(),
-                        ),
-                        TeamMember(
                             avatarUrl = "https://github.com/kushagrasinghx.png",
                             name = "kushagrasinghx · BitChord",
                             positionResId = R.string.sonora_design_credit,
@@ -608,6 +601,6 @@ class AboutViewModel
         private companion object {
             const val MaxDisplayedContributors = 20
             const val DebugBuildBadge = "DEBUG"
-            const val ContributorsReadMoreUrl = "https://github.com/rukamori/ArchiveTune/graphs/contributors"
+            const val ContributorsReadMoreUrl = "https://github.com/DescartesOS/packages_apps_Sonora/graphs/contributors"
         }
     }

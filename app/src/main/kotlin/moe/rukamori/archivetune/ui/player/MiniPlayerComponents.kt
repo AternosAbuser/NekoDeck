@@ -12,6 +12,8 @@ package moe.rukamori.archivetune.ui.player
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -59,6 +61,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -74,6 +81,7 @@ import androidx.media3.common.Player
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import moe.rukamori.archivetune.LocalAnimationsDisabled
 import moe.rukamori.archivetune.R
 import moe.rukamori.archivetune.constants.EnableHapticFeedbackKey
 import moe.rukamori.archivetune.constants.MiniPlayerHeight
@@ -82,6 +90,8 @@ import moe.rukamori.archivetune.extensions.togglePlayPause
 import moe.rukamori.archivetune.models.MediaMetadata
 import moe.rukamori.archivetune.playback.PlayerConnection
 import moe.rukamori.archivetune.together.isConnectedToSession
+import moe.rukamori.archivetune.ui.component.SonoraContinuousShape
+import moe.rukamori.archivetune.ui.component.sonoraGlassRim
 import moe.rukamori.archivetune.utils.rememberLowDataModeActive
 import moe.rukamori.archivetune.utils.rememberPreference
 import kotlin.math.absoluteValue
@@ -337,58 +347,50 @@ private fun MiniPlayerArtwork(
     colors: MiniPlayerContentColors,
     modifier: Modifier = Modifier,
 ) {
+    val artworkShape = remember { SonoraContinuousShape(14.dp) }
     Box(
         contentAlignment = Alignment.Center,
-        modifier = modifier.size(52.dp),
+        modifier =
+            modifier
+                .size(48.dp)
+                .clip(artworkShape)
+                .background(colors.artworkContainer, artworkShape)
+                .sonoraGlassRim(shape = artworkShape, width = 1.dp, intensity = 0.9f),
     ) {
-        if (isLoading) {
-            CircularWavyProgressIndicator(
+        val baseThumbnailUrl = mediaMetadata?.thumbnailUrl
+        if (baseThumbnailUrl != null) {
+            val thumbnailSwapState =
+                rememberThumbnailSwapState(
+                    videoId = mediaMetadata.id,
+                    ytmUrl = baseThumbnailUrl,
+                    lowDataMode = rememberLowDataModeActive(),
+                    isMusicVideo = mediaMetadata.isMusicVideo,
+                )
+            AsyncImage(
+                model = thumbnailSwapState.displayUrl,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
-                color = colors.progress,
-                trackColor = colors.progressTrack,
             )
         } else {
-            CircularWavyProgressIndicator(
-                progress = progress,
-                modifier = Modifier.fillMaxSize(),
-                color = colors.progress,
-                trackColor = colors.progressTrack,
+            Image(
+                painter = painterResource(R.drawable.about_splash),
+                contentDescription = null,
+                modifier = Modifier.size(24.dp),
             )
         }
-
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier =
-                Modifier
-                    .size(42.dp)
-                    .clip(CircleShape)
-                    .background(colors.artworkContainer)
-                    .border(
-                        width = 1.dp,
-                        color = colors.artworkBorder,
-                        shape = CircleShape,
-                    ),
-        ) {
-            val baseThumbnailUrl = mediaMetadata?.thumbnailUrl
-            if (baseThumbnailUrl != null) {
-                val thumbnailSwapState =
-                    rememberThumbnailSwapState(
-                        videoId = mediaMetadata.id,
-                        ytmUrl = baseThumbnailUrl,
-                        lowDataMode = rememberLowDataModeActive(),
-                        isMusicVideo = mediaMetadata.isMusicVideo,
-                    )
-                AsyncImage(
-                    model = thumbnailSwapState.displayUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                Image(
-                    painter = painterResource(R.drawable.about_splash),
-                    contentDescription = null,
-                    modifier = Modifier.size(24.dp),
+        if (isLoading) {
+            Box(
+                modifier =
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.42f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularWavyProgressIndicator(
+                    modifier = Modifier.size(26.dp),
+                    color = colors.progress,
+                    trackColor = colors.progressTrack,
                 )
             }
         }
@@ -440,11 +442,20 @@ private fun MiniPlayerTransportButton(
             }
         }
 
+    val isPlayingForShape = isPrimary && iconResId == R.drawable.pause
+    val disableAnimations = LocalAnimationsDisabled.current
+    val motionScheme = MaterialTheme.motionScheme
+    val primaryCorner by animateDpAsState(
+        targetValue = if (isPlayingForShape) 14.dp else 24.dp,
+        animationSpec = if (disableAnimations) snap() else motionScheme.fastSpatialSpec(),
+        label = "miniPlayPauseCorner",
+    )
+
     if (isPrimary) {
         FilledIconButton(
             onClick = handleClick,
-            shapes = IconButtonDefaults.shapes(),
-            modifier = modifier.size(48.dp),
+            shape = SonoraContinuousShape(primaryCorner),
+            modifier = modifier.size(46.dp),
             enabled = enabled,
             colors = buttonColors,
             content = content,
@@ -453,7 +464,7 @@ private fun MiniPlayerTransportButton(
         IconButton(
             onClick = handleClick,
             shapes = IconButtonDefaults.shapes(),
-            modifier = modifier.size(48.dp),
+            modifier = modifier.size(44.dp),
             enabled = enabled,
             colors = buttonColors,
             content = content,
@@ -542,51 +553,90 @@ fun NewMiniPlayerContent(
             { if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f }
         }
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
+    Box(
         modifier =
             Modifier
                 .fillMaxSize()
-                .padding(start = 8.dp, end = 4.dp, top = 8.dp, bottom = 8.dp),
+                .drawWithCache {
+                    val trackHeight = 2.5.dp.toPx()
+                    val horizontalInset = 18.dp.toPx()
+                    val y = size.height - trackHeight
+                    val cornerRadius = CornerRadius(trackHeight / 2f, trackHeight / 2f)
+                    val activeBrush =
+                        Brush.horizontalGradient(
+                            0f to colors.progress.copy(alpha = 0.72f),
+                            0.75f to colors.progress,
+                            1f to Color.White.copy(alpha = 0.92f),
+                        )
+                    onDrawWithContent {
+                        drawContent()
+                        val trackWidth = (size.width - horizontalInset * 2f).coerceAtLeast(0f)
+                        if (trackWidth > 0f) {
+                            drawRoundRect(
+                                color = colors.progressTrack,
+                                topLeft = Offset(horizontalInset, y),
+                                size = Size(trackWidth, trackHeight),
+                                cornerRadius = cornerRadius,
+                            )
+                            val fraction = progressProvider().coerceIn(0f, 1f)
+                            if (fraction > 0f) {
+                                drawRoundRect(
+                                    brush = activeBrush,
+                                    topLeft = Offset(horizontalInset, y),
+                                    size = Size(trackWidth * fraction, trackHeight),
+                                    cornerRadius = cornerRadius,
+                                )
+                            }
+                        }
+                    }
+                },
     ) {
-        MiniPlayerArtwork(
-            mediaMetadata = mediaMetadata,
-            progress = progressProvider,
-            isLoading = isLoading,
-            colors = colors,
-        )
-
-        mediaMetadata?.let {
-            MiniPlayerInfo(
-                mediaMetadata = it,
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .padding(start = 10.dp, end = 8.dp, top = 7.dp, bottom = 9.dp),
+        ) {
+            MiniPlayerArtwork(
+                mediaMetadata = mediaMetadata,
+                progress = progressProvider,
+                isLoading = isLoading,
                 colors = colors,
             )
-        } ?: Spacer(Modifier.weight(1f))
 
-        if (togetherSessionState.isConnectedToSession) {
-            Surface(
-                shape = CircleShape,
-                color = colors.togetherContainer,
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.all_inclusive),
-                    contentDescription = stringResource(R.string.music_together),
-                    tint = colors.togetherContent,
-                    modifier =
-                        Modifier
-                            .padding(7.dp)
-                            .size(14.dp),
+            mediaMetadata?.let {
+                MiniPlayerInfo(
+                    mediaMetadata = it,
+                    colors = colors,
                 )
-            }
-        }
+            } ?: Spacer(Modifier.weight(1f))
 
-        MiniPlayerTransportControls(
-            isPlaying = isPlaying,
-            playbackState = playbackState,
-            canSkipPrevious = canSkipPrevious,
-            canSkipNext = canSkipNext,
-            playerConnection = playerConnection,
-            colors = colors,
-        )
+            if (togetherSessionState.isConnectedToSession) {
+                Surface(
+                    shape = CircleShape,
+                    color = colors.togetherContainer,
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.all_inclusive),
+                        contentDescription = stringResource(R.string.music_together),
+                        tint = colors.togetherContent,
+                        modifier =
+                            Modifier
+                                .padding(7.dp)
+                                .size(14.dp),
+                    )
+                }
+            }
+
+            MiniPlayerTransportControls(
+                isPlaying = isPlaying,
+                playbackState = playbackState,
+                canSkipPrevious = canSkipPrevious,
+                canSkipNext = canSkipNext,
+                playerConnection = playerConnection,
+                colors = colors,
+            )
+        }
     }
 }
