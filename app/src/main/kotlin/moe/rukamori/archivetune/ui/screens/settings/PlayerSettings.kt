@@ -332,6 +332,8 @@ fun PlayerSettings(navController: NavController) {
                             when (it) {
                                 AudioQuality.HIGHEST -> stringResource(R.string.audio_quality_max)
                                 AudioQuality.HIGH -> stringResource(R.string.audio_quality_high)
+                                AudioQuality.AAC -> stringResource(R.string.audio_quality_aac)
+                                AudioQuality.DOLBY_ATMOS -> stringResource(R.string.audio_quality_dolby_atmos)
                                 AudioQuality.AUTO -> stringResource(R.string.audio_quality_auto)
                                 AudioQuality.LOW -> stringResource(R.string.audio_quality_low)
                             }

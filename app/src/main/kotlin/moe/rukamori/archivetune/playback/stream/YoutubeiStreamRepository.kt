@@ -208,7 +208,9 @@ class YoutubeiStreamRepository
             when (this) {
                 AudioQuality.LOW -> YoutubeiAudioQuality.LOW
                 AudioQuality.HIGH -> YoutubeiAudioQuality.HIGH
-                AudioQuality.HIGHEST -> YoutubeiAudioQuality.HIGHEST
+                AudioQuality.HIGHEST,
+                AudioQuality.AAC,
+                AudioQuality.DOLBY_ATMOS -> YoutubeiAudioQuality.HIGHEST
                 AudioQuality.AUTO -> YoutubeiAudioQuality.AUTO
             }
 

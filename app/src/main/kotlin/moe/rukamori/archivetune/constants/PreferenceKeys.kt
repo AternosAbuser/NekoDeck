@@ -298,6 +298,8 @@ enum class AudioQuality {
     AUTO,
     HIGH,
     HIGHEST,
+    AAC,
+    DOLBY_ATMOS,
     LOW,
 }
 

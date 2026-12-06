@@ -31,6 +31,7 @@ import moe.rukamori.archivetune.innertube.models.YouTubeClient.Companion.WEB_CRE
 import moe.rukamori.archivetune.innertube.models.YouTubeClient.Companion.WEB_PRIMARY
 import moe.rukamori.archivetune.innertube.models.YouTubeClient.Companion.WEB_REMIX
 import moe.rukamori.archivetune.innertube.models.response.PlayerResponse
+import moe.rukamori.archivetune.playback.SpatialAudioSupport
 import moe.rukamori.archivetune.utils.potoken.BotGuardTokenGenerator
 import moe.rukamori.archivetune.utils.potoken.PoTokenResult
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -706,11 +707,12 @@ object YTPlayerUtils {
         runCatching {
             val attempts =
                 when (audioQuality) {
+                    AudioQuality.DOLBY_ATMOS -> listOf(AudioQuality.DOLBY_ATMOS, AudioQuality.HIGHEST, AudioQuality.HIGH, AudioQuality.LOW)
+                    AudioQuality.AAC -> listOf(AudioQuality.AAC, AudioQuality.HIGHEST, AudioQuality.HIGH, AudioQuality.LOW)
                     AudioQuality.HIGHEST -> listOf(AudioQuality.HIGHEST, AudioQuality.HIGH, AudioQuality.LOW)
                     AudioQuality.HIGH -> listOf(AudioQuality.HIGH, AudioQuality.LOW)
                     AudioQuality.AUTO -> listOf(AudioQuality.AUTO, AudioQuality.HIGH, AudioQuality.LOW)
                     AudioQuality.LOW -> listOf(AudioQuality.LOW, AudioQuality.HIGH, AudioQuality.AUTO)
-                    else -> listOf(audioQuality)
                 }.distinct()
 
             var lastError: Throwable? = null
@@ -1432,7 +1434,7 @@ object YTPlayerUtils {
                 AudioQuality.LOW -> 70_000
                 AudioQuality.HIGH -> 160_000
                 AudioQuality.HIGHEST -> 320_000
-                AudioQuality.AUTO -> null
+                AudioQuality.AAC, AudioQuality.DOLBY_ATMOS, AudioQuality.AUTO -> null
             }
 
         val preferHigher =
@@ -1449,6 +1451,30 @@ object YTPlayerUtils {
 
         val candidates =
             when {
+                effectiveQuality == AudioQuality.DOLBY_ATMOS -> {
+                    val spatial =
+                        audioFormats
+                            .filter { SpatialAudioSupport.isSpatialMime(it.mimeType) }
+                            .sortedWith(preferHigher)
+                    val stereoFallback =
+                        audioFormats
+                            .filterNot { SpatialAudioSupport.isSpatialMime(it.mimeType) }
+                            .sortedWith(preferHigher)
+                    spatial + stereoFallback
+                }
+
+                effectiveQuality == AudioQuality.AAC -> {
+                    val aacFormats =
+                        audioFormats
+                            .filter { SpatialAudioSupport.isAacMime(it.mimeType, extractCodec(it.mimeType)) }
+                            .sortedWith(preferHigher)
+                    val otherFormats =
+                        audioFormats
+                            .filterNot { SpatialAudioSupport.isAacMime(it.mimeType, extractCodec(it.mimeType)) }
+                            .sortedWith(preferHigher)
+                    aacFormats + otherFormats
+                }
+
                 targetBitrateBps == null || effectiveQuality == AudioQuality.HIGHEST -> {
                     audioFormats.sortedWith(preferHigher)
                 }
@@ -1524,8 +1550,9 @@ object YTPlayerUtils {
     private fun codecRank(codec: String?): Int =
         when {
             codec.isNullOrBlank() -> 0
+            SpatialAudioSupport.isSpatialMime(codec) -> 4
             codec.contains("opus", ignoreCase = true) -> 3
-            codec.contains("mp4a", ignoreCase = true) -> 2
+            codec.contains("mp4a", ignoreCase = true) || codec.contains("aac", ignoreCase = true) -> 2
             else -> 1
         }
 

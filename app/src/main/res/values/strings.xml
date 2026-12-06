@@ -561,6 +561,8 @@
     <string name="audio_quality">Audio quality</string>
     <string name="audio_quality_auto">Auto</string>
     <string name="audio_quality_high">High</string>
+    <string name="audio_quality_aac">AAC (High Compatibility)</string>
+    <string name="audio_quality_dolby_atmos">Dolby Atmos (Spatial)</string>
     <string name="audio_quality_low">Low</string>
     <string name="low_data_mode_title">Low Data Mode</string>
     <string name="low_data_mode_description">Uses lower-quality YouTube streams and disables playback cache and canvas on metered networks. Module audio quality stays unchanged.</string>
