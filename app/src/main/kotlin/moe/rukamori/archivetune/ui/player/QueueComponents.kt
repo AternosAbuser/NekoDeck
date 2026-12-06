@@ -71,6 +71,7 @@ import moe.rukamori.archivetune.R
 import moe.rukamori.archivetune.constants.EnableHapticFeedbackKey
 import moe.rukamori.archivetune.db.entities.FormatEntity
 import moe.rukamori.archivetune.db.entities.autoRateDisplay
+import moe.rukamori.archivetune.db.entities.codecLabel
 import moe.rukamori.archivetune.db.entities.containerLabel
 import moe.rukamori.archivetune.db.entities.formattedBitrate
 import moe.rukamori.archivetune.db.entities.formattedFileSize
@@ -387,18 +388,18 @@ fun QueueCollapsedContentV2(
 
     Column(modifier = modifier.fillMaxWidth()) {
         if (showCodecOnPlayer && currentFormat != null) {
-            val codec =
-                currentFormat.codecs
-                    .takeIf { it.isNotBlank() }
-                    ?: currentFormat.containerLabel()
-
+            val friendlyCodec = currentFormat.codecLabel()
             val container = currentFormat.containerLabel()
 
             val codecLabel =
-                if (container.isNotBlank() && !codec.equals(container, ignoreCase = true)) {
-                    "$codec ($container)"
+                if (container.isNotBlank() &&
+                    !friendlyCodec.equals(container, ignoreCase = true) &&
+                    !friendlyCodec.equals("DOLBY ATMOS", ignoreCase = true) &&
+                    !friendlyCodec.equals("SPATIAL", ignoreCase = true)
+                ) {
+                    "$friendlyCodec ($container)"
                 } else {
-                    codec
+                    friendlyCodec
                 }
 
             val bitrate = currentFormat.formattedBitrate()
