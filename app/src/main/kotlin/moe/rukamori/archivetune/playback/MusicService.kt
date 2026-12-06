@@ -3751,6 +3751,8 @@ class MusicService :
         val failedExpiredUrl = YTPlayerUtils.isExpiredOrNearExpiredStreamUrl(failedUrl)
 
         resolveAudioStream.invalidate(mediaId)
+        resolveAudioStream.markPreferLegacyFallback(mediaId)
+        cacheBypassMediaIds.add(mediaId)
         YTPlayerUtils.invalidateCachedStreamUrls(mediaId)
         if (!failedExpiredUrl && requestProfile.clientKey.isNotEmpty()) {
             YTPlayerUtils.markStreamClientFailed(mediaId, requestProfile.clientKey, responseException.responseCode)
@@ -3778,6 +3780,8 @@ class MusicService :
         val recoverySnapshot = capturePlaybackRecoverySnapshot()
 
         resolveAudioStream.invalidate(mediaId)
+        resolveAudioStream.markPreferLegacyFallback(mediaId)
+        cacheBypassMediaIds.add(mediaId)
         YTPlayerUtils.invalidateCachedStreamUrls(mediaId)
 
         if (!playbackStreamRecoveryTracker.registerRetryAttempt(mediaId)) {
@@ -7320,6 +7324,7 @@ class MusicService :
                 playbackStreamRecoveryTracker.onPlaybackRecovered(currentMediaId)
                 if (currentMediaId != null) {
                     cacheBypassMediaIds.remove(currentMediaId)
+                    resolveAudioStream.clearLegacyFallback(currentMediaId)
                 }
             }
             ensureAudiblePlaybackVolume("player_event")

@@ -7,9 +7,12 @@
 
 package moe.rukamori.archivetune.playback.stream
 
+import android.content.Context
+import android.net.ConnectivityManager
 import android.os.Looper
 import android.os.SystemClock
 import androidx.annotation.WorkerThread
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -19,6 +22,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.guava.future
+import moe.rukamori.archivetune.constants.PlayerStreamClient
+import moe.rukamori.archivetune.utils.StreamClientUtils
 import moe.rukamori.archivetune.utils.YTPlayerUtils
 import timber.log.Timber
 import java.io.InterruptedIOException
@@ -34,6 +39,7 @@ import kotlin.coroutines.coroutineContext
 class ResolveAudioStreamUseCase
     @Inject
     constructor(
+        @ApplicationContext private val context: Context,
         private val youtubeiRepository: YoutubeiStreamRepository,
         private val moduleAudio: moe.rukamori.archivetune.modules.ResolveModuleAudioUseCase,
     ) {
@@ -74,6 +80,7 @@ class ResolveAudioStreamUseCase
 
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         private val cache = ConcurrentHashMap<CacheKey, ResolvedAudioStream>()
+        private val legacyFallbackMediaIds = ConcurrentHashMap.newKeySet<String>()
         private val inFlightLock = Any()
         private val inFlight = mutableMapOf<InFlightKey, InFlightResolution>()
 
@@ -325,18 +332,96 @@ class ResolveAudioStreamUseCase
             deferredsToCancel.forEach { it.cancel() }
         }
 
+        fun markPreferLegacyFallback(mediaId: String) {
+            legacyFallbackMediaIds.add(mediaId)
+        }
+
+        fun clearLegacyFallback(mediaId: String) {
+            legacyFallbackMediaIds.remove(mediaId)
+        }
+
         private suspend fun resolveUncached(
             request: AudioStreamRequest,
             priority: StreamResolutionPriority,
         ): ResolvedAudioStream {
+            if (request.mediaId in legacyFallbackMediaIds) {
+                return resolveViaLegacyClients(request)
+            }
             val resolvedAuthState =
                 YTPlayerUtils.ensureYoutubeiPoTokensForPlayback(
                     videoId = request.mediaId,
                     authState = request.authState,
                 )
-            return youtubeiRepository.resolve(
-                request = request.copy(authState = resolvedAuthState),
-                priority = priority,
+            return try {
+                youtubeiRepository.resolve(
+                    request = request.copy(authState = resolvedAuthState),
+                    priority = priority,
+                )
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (loginConfirmation: YTPlayerUtils.LoginRequiredForPlaybackException) {
+                throw loginConfirmation
+            } catch (failure: Throwable) {
+                Timber.tag(TAG).w(
+                    failure,
+                    "youtubeiRepository failed for %s; falling back to YTPlayerUtils clients",
+                    request.mediaId,
+                )
+                resolveViaLegacyClients(request)
+            }
+        }
+
+        private suspend fun resolveViaLegacyClients(request: AudioStreamRequest): ResolvedAudioStream {
+            val connectivityManager = context.getSystemService(ConnectivityManager::class.java)
+                ?: throw IllegalStateException("ConnectivityManager unavailable")
+            val playbackData =
+                YTPlayerUtils
+                    .playerResponseForPlayback(
+                        videoId = request.mediaId,
+                        playlistId = request.playlistId,
+                        audioQuality = request.quality,
+                        connectivityManager = connectivityManager,
+                        preferredStreamClient = PlayerStreamClient.ANDROID_VR,
+                        networkMetered = request.networkMetered,
+                    ).getOrThrow()
+            val format = playbackData.format
+            val profile = StreamClientUtils.resolveRequestProfile(playbackData.streamUrl)
+            val headers =
+                buildMap {
+                    put("User-Agent", profile.userAgent)
+                    profile.origin?.let { put("Origin", it) }
+                    profile.referer?.let { put("Referer", it) }
+                }
+            val mimeParts = format.mimeType.split(';')
+            val baseMime = mimeParts.firstOrNull()?.trim().orEmpty().ifBlank { "audio/webm" }
+            val codecs =
+                Regex("""codecs="([^"]+)"""")
+                    .find(format.mimeType)
+                    ?.groupValues
+                    ?.getOrNull(1)
+                    .orEmpty()
+            val expiresAtMs =
+                System.currentTimeMillis() +
+                    playbackData.streamExpiresInSeconds.coerceAtLeast(60) * 1000L
+            return ResolvedAudioStream(
+                url = playbackData.streamUrl,
+                requestHeaders = headers,
+                formatId = format.itag,
+                mimeType = baseMime,
+                codecs = codecs,
+                bitrate = format.bitrate,
+                sampleRate = format.audioSampleRate,
+                contentLength = format.contentLength ?: 0L,
+                expiresAtMs = expiresAtMs,
+                authFingerprint = playbackData.authFingerprint,
+                source = StreamSource.YOUTUBEI,
+                runtimeVersion = "ytplayer-fallback-${profile.resolvedClientFamily}",
+                title = playbackData.videoDetails?.title,
+                durationSeconds = playbackData.videoDetails?.lengthSeconds?.toIntOrNull(),
+                thumbnailUrl = playbackData.videoDetails?.thumbnail?.thumbnails?.lastOrNull()?.url,
+                loudnessDb = playbackData.audioConfig?.loudnessDb,
+                perceptualLoudnessDb = playbackData.audioConfig?.perceptualLoudnessDb,
+                playbackTrackingUrl = playbackData.playbackTracking?.videostatsPlaybackUrl?.baseUrl,
             )
         }
 
