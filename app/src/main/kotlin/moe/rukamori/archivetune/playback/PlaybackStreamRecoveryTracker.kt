@@ -7,24 +7,45 @@
 
 package moe.rukamori.archivetune.playback
 
-internal class PlaybackStreamRecoveryTracker {
+internal class PlaybackStreamRecoveryTracker(
+    private val maxRetriesPerMediaId: Int = DEFAULT_MAX_RETRIES,
+) {
     private var attemptedMediaId: String? = null
+    private var attemptCount: Int = 0
 
     fun registerRetryAttempt(mediaId: String): Boolean {
-        if (attemptedMediaId == mediaId) return false
-        attemptedMediaId = mediaId
+        if (attemptedMediaId != mediaId) {
+            attemptedMediaId = mediaId
+            attemptCount = 1
+            return true
+        }
+        if (attemptCount >= maxRetriesPerMediaId) return false
+        attemptCount += 1
         return true
     }
 
     fun onPlaybackRecovered(mediaId: String?) {
         if (mediaId != null && attemptedMediaId == mediaId) {
             attemptedMediaId = null
+            attemptCount = 0
         }
     }
 
     fun onMediaItemChanged(currentMediaId: String?) {
         if (attemptedMediaId != currentMediaId) {
             attemptedMediaId = null
+            attemptCount = 0
         }
+    }
+
+    fun reset(mediaId: String? = null) {
+        if (mediaId == null || attemptedMediaId == mediaId) {
+            attemptedMediaId = null
+            attemptCount = 0
+        }
+    }
+
+    companion object {
+        private const val DEFAULT_MAX_RETRIES = 2
     }
 }

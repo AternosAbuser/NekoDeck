@@ -24,6 +24,8 @@ import timber.log.Timber
 import java.io.InterruptedIOException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.coroutineContext
@@ -251,8 +253,13 @@ class ResolveAudioStreamUseCase
             )
             val future = scope.future { invoke(request) }
             return try {
-                future.get().also {
+                future.get(BLOCKING_RESOLUTION_TIMEOUT_SECONDS, TimeUnit.SECONDS).also {
                     Timber.tag(TAG).d("Resolution delivered elapsedMs=%d", SystemClock.elapsedRealtime() - startedAt)
+                }
+            } catch (throwable: TimeoutException) {
+                future.cancel(true)
+                throw InterruptedIOException("Audio stream resolution timed out").apply {
+                    initCause(throwable)
                 }
             } catch (throwable: InterruptedException) {
                 future.cancel(true)
@@ -407,5 +414,6 @@ class ResolveAudioStreamUseCase
             const val TAG = "AudioStreamResolver"
             const val STREAM_EXPIRY_SAFETY_MS = 60_000L
             const val MAX_CACHE_ENTRIES = 256
+            const val BLOCKING_RESOLUTION_TIMEOUT_SECONDS = 30L
         }
     }

@@ -4090,6 +4090,8 @@ class MusicService :
         cancelCrossfade(resetVolume = true, resetPauseAtEnd = true)
         cancelInfiniteQueueBootstrap()
         suppressAutoPlayback = false
+        playbackStreamRecoveryTracker.reset()
+        cacheBypassMediaIds.clear()
         initialQueueJob?.cancel()
         queuePageJob?.cancel()
         queuePageJob = null
@@ -7312,6 +7314,9 @@ class MusicService :
         ) {
             if (player.isPlaying || (player.playbackState == Player.STATE_READY && !player.playWhenReady)) {
                 playbackStreamRecoveryTracker.onPlaybackRecovered(currentMediaId)
+                if (currentMediaId != null) {
+                    cacheBypassMediaIds.remove(currentMediaId)
+                }
             }
             ensureAudiblePlaybackVolume("player_event")
         }

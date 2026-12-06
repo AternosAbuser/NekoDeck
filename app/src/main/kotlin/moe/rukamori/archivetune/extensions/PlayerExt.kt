@@ -18,8 +18,10 @@ import moe.rukamori.archivetune.models.MediaMetadata
 import java.util.ArrayDeque
 
 fun Player.togglePlayPause() {
-    if (!playWhenReady && playbackState == Player.STATE_IDLE) {
+    if (playbackState == Player.STATE_IDLE) {
         prepare()
+        playWhenReady = true
+        return
     } else if (playbackState == Player.STATE_ENDED) {
         seekToDefaultPosition()
         playWhenReady = true
