@@ -881,11 +881,12 @@ object YTPlayerUtils {
         val failedPlayerClients = linkedSetOf<String>()
         val playerRequestFailures = mutableListOf<Throwable>()
 
+        val preferredClient = resolvePreferredPlaybackClient(preferredStreamClient)
         var metadataClient =
-            if (authState.hasPlaybackLoginContext && !hasWebGvsPoToken(authState, videoId)) {
-                WEB_PRIMARY
-            } else {
-                MAIN_CLIENT
+            when {
+                preferredClient != MAIN_CLIENT && !preferredClient.loginRequired -> preferredClient
+                authState.hasPlaybackLoginContext && !hasWebGvsPoToken(authState, videoId) -> WEB_PRIMARY
+                else -> MAIN_CLIENT
             }
 
         Timber.tag(logTag).i("Fetching metadata response using client: ${metadataClient.clientName}")
