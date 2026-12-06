@@ -19,11 +19,14 @@ import android.view.View
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -33,8 +36,12 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
@@ -56,7 +63,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Alignment
+import moe.rukamori.archivetune.ui.component.SonoraContinuousShape
+import moe.rukamori.archivetune.ui.component.sonoraLightweightGlass
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -74,6 +88,7 @@ import moe.rukamori.archivetune.constants.BackdropBlurAmountKey
 import moe.rukamori.archivetune.constants.BackdropEnabledKey
 import moe.rukamori.archivetune.constants.BlurRadiusKey
 import moe.rukamori.archivetune.constants.ChipSortTypeKey
+import moe.rukamori.archivetune.constants.CustomThemeColorKey
 import moe.rukamori.archivetune.constants.CropThumbnailToSquareKey
 import moe.rukamori.archivetune.constants.CustomFontNameKey
 import moe.rukamori.archivetune.constants.CustomFontUriKey
@@ -157,6 +172,11 @@ fun AppearanceSettings(navController: NavController) {
     val playlistTagsState by playlistTagsViewModel.screenState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val defaultDisableAnimations = remember(context) { context.isLowRamDevice() }
+    val (customThemeColor, onCustomThemeColorChange) =
+        rememberPreference(
+            CustomThemeColorKey,
+            defaultValue = "default",
+        )
     val (dynamicTheme, onDynamicThemeChange) =
         rememberPreference(
             DynamicThemeKey,
@@ -587,6 +607,24 @@ fun AppearanceSettings(navController: NavController) {
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = SettingsDimensions.ScreenBottomPadding),
         ) {
+            SonoraStylePresetsSection(
+                currentPlayerDesign = playerDesignStyle,
+                currentPlayerBackground = playerBackground,
+                currentMiniPlayerBackground = miniPlayerBackground,
+                currentNavBarBackground = navigationBarBackground,
+                currentNavBarMode = navigationBarMode,
+                currentCustomColor = customThemeColor,
+                onApplyPreset = { preset ->
+                    onDynamicThemeChange(false)
+                    onCustomThemeColorChange(preset.accentHex)
+                    onPlayerDesignStyleChange(preset.playerDesignStyle)
+                    onPlayerBackgroundChange(preset.playerBackgroundStyle)
+                    onMiniPlayerBackgroundChange(preset.miniPlayerBackgroundStyle)
+                    onNavigationBarBackgroundChange(preset.navigationBarBackgroundStyle)
+                    onNavigationBarModeChange(preset.navigationBarMode)
+                },
+            )
+
             PreferenceGroup(title = stringResource(R.string.theme)) {
                 item {
                     SwitchPreference(
@@ -1388,4 +1426,173 @@ enum class LyricsPosition {
     LEFT,
     CENTER,
     RIGHT,
+}
+
+private data class SonoraAppearancePreset(
+    val name: String,
+    val subtitle: String,
+    val accentHex: String,
+    val primarySwatch: Color,
+    val secondarySwatch: Color,
+    val playerDesignStyle: PlayerDesignStyle,
+    val playerBackgroundStyle: PlayerBackgroundStyle,
+    val miniPlayerBackgroundStyle: MiniPlayerBackgroundStyle,
+    val navigationBarBackgroundStyle: NavigationBarBackgroundStyle,
+    val navigationBarMode: NavigationBarMode,
+)
+
+private val SonoraAppearancePresets =
+    listOf(
+        SonoraAppearancePreset(
+            name = "Sonora Aurora",
+            subtitle = "V8 Glass • Glow",
+            accentHex = "#22D3EE",
+            primarySwatch = Color(0xFF22D3EE),
+            secondarySwatch = Color(0xFF818CF8),
+            playerDesignStyle = PlayerDesignStyle.V8,
+            playerBackgroundStyle = PlayerBackgroundStyle.GLOW,
+            miniPlayerBackgroundStyle = MiniPlayerBackgroundStyle.GLASS,
+            navigationBarBackgroundStyle = NavigationBarBackgroundStyle.GLASS,
+            navigationBarMode = NavigationBarMode.CONNECTED,
+        ),
+        SonoraAppearancePreset(
+            name = "BitChord Studio",
+            subtitle = "V9 • Apple Dock",
+            accentHex = "#38BDF8",
+            primarySwatch = Color(0xFF38BDF8),
+            secondarySwatch = Color(0xFF2DD4BF),
+            playerDesignStyle = PlayerDesignStyle.V9,
+            playerBackgroundStyle = PlayerBackgroundStyle.BLUR_GRADIENT,
+            miniPlayerBackgroundStyle = MiniPlayerBackgroundStyle.ACRYLIC,
+            navigationBarBackgroundStyle = NavigationBarBackgroundStyle.ACRYLIC,
+            navigationBarMode = NavigationBarMode.APPLE_MUSIC,
+        ),
+        SonoraAppearancePreset(
+            name = "Nocturne Vinyl",
+            subtitle = "V10 • Animated Glow",
+            accentHex = "#A855F7",
+            primarySwatch = Color(0xFFA855F7),
+            secondarySwatch = Color(0xFFEC4899),
+            playerDesignStyle = PlayerDesignStyle.V10,
+            playerBackgroundStyle = PlayerBackgroundStyle.GLOW_ANIMATED,
+            miniPlayerBackgroundStyle = MiniPlayerBackgroundStyle.GLOW,
+            navigationBarBackgroundStyle = NavigationBarBackgroundStyle.BLUR,
+            navigationBarMode = NavigationBarMode.STANDALONE,
+        ),
+        SonoraAppearancePreset(
+            name = "Emerald Glass",
+            subtitle = "V8 • Frosted Blur",
+            accentHex = "#10B981",
+            primarySwatch = Color(0xFF10B981),
+            secondarySwatch = Color(0xFF14B8A6),
+            playerDesignStyle = PlayerDesignStyle.V8,
+            playerBackgroundStyle = PlayerBackgroundStyle.BLUR,
+            miniPlayerBackgroundStyle = MiniPlayerBackgroundStyle.GLASS,
+            navigationBarBackgroundStyle = NavigationBarBackgroundStyle.GLASS,
+            navigationBarMode = NavigationBarMode.CONNECTED,
+        ),
+        SonoraAppearancePreset(
+            name = "Sunset Amber",
+            subtitle = "V7 • Warm Gradient",
+            accentHex = "#FB923C",
+            primarySwatch = Color(0xFFFB923C),
+            secondarySwatch = Color(0xFFF43F5E),
+            playerDesignStyle = PlayerDesignStyle.V7,
+            playerBackgroundStyle = PlayerBackgroundStyle.GRADIENT,
+            miniPlayerBackgroundStyle = MiniPlayerBackgroundStyle.GRADIENT,
+            navigationBarBackgroundStyle = NavigationBarBackgroundStyle.ACRYLIC,
+            navigationBarMode = NavigationBarMode.STANDALONE,
+        ),
+        SonoraAppearancePreset(
+            name = "Obsidian Minimal",
+            subtitle = "V8 • Clean Slate",
+            accentHex = "#94A3B8",
+            primarySwatch = Color(0xFF94A3B8),
+            secondarySwatch = Color(0xFF475569),
+            playerDesignStyle = PlayerDesignStyle.V8,
+            playerBackgroundStyle = PlayerBackgroundStyle.DEFAULT,
+            miniPlayerBackgroundStyle = MiniPlayerBackgroundStyle.THEME,
+            navigationBarBackgroundStyle = NavigationBarBackgroundStyle.THEME,
+            navigationBarMode = NavigationBarMode.STANDALONE,
+        ),
+    )
+
+@Composable
+private fun SonoraStylePresetsSection(
+    currentPlayerDesign: PlayerDesignStyle,
+    currentPlayerBackground: PlayerBackgroundStyle,
+    currentMiniPlayerBackground: MiniPlayerBackgroundStyle,
+    currentNavBarBackground: NavigationBarBackgroundStyle,
+    currentNavBarMode: NavigationBarMode,
+    currentCustomColor: String,
+    onApplyPreset: (SonoraAppearancePreset) -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
+    ) {
+        Text(
+            text = "Sonora Style Presets",
+            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
+        )
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            items(SonoraAppearancePresets, key = { it.name }) { preset ->
+                val isSelected =
+                    currentPlayerDesign == preset.playerDesignStyle &&
+                        currentPlayerBackground == preset.playerBackgroundStyle &&
+                        currentMiniPlayerBackground == preset.miniPlayerBackgroundStyle &&
+                        currentNavBarBackground == preset.navigationBarBackgroundStyle &&
+                        currentNavBarMode == preset.navigationBarMode &&
+                        currentCustomColor.equals(preset.accentHex, ignoreCase = true)
+                val shape = remember { SonoraContinuousShape(20.dp) }
+                Column(
+                    modifier =
+                        Modifier
+                            .width(142.dp)
+                            .sonoraLightweightGlass(
+                                shape = shape,
+                                tintColor = if (isSelected) preset.primarySwatch.copy(alpha = 0.16f) else null,
+                            ).then(
+                                if (isSelected) {
+                                    Modifier.border(1.5.dp, preset.primarySwatch, shape)
+                                } else {
+                                    Modifier
+                                },
+                            ).clip(shape)
+                            .clickable { onApplyPreset(preset) }
+                            .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Box(
+                        modifier =
+                            Modifier
+                                .size(28.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(preset.primarySwatch, preset.secondarySwatch),
+                                    ),
+                                ),
+                    )
+                    Text(
+                        text = preset.name,
+                        style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = preset.subtitle,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
 }
