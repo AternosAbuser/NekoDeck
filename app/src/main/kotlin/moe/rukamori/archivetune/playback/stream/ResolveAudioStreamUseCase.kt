@@ -347,16 +347,8 @@ class ResolveAudioStreamUseCase
             if (request.mediaId in legacyFallbackMediaIds) {
                 return resolveViaLegacyClients(request)
             }
-            val resolvedAuthState =
-                YTPlayerUtils.ensureYoutubeiPoTokensForPlayback(
-                    videoId = request.mediaId,
-                    authState = request.authState,
-                )
             return try {
-                youtubeiRepository.resolve(
-                    request = request.copy(authState = resolvedAuthState),
-                    priority = priority,
-                )
+                resolveViaLegacyClients(request)
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (loginConfirmation: YTPlayerUtils.LoginRequiredForPlaybackException) {
@@ -364,10 +356,18 @@ class ResolveAudioStreamUseCase
             } catch (failure: Throwable) {
                 Timber.tag(TAG).w(
                     failure,
-                    "youtubeiRepository failed for %s; falling back to YTPlayerUtils clients",
+                    "YTPlayerUtils fast path failed for %s; falling back to youtubeiRepository",
                     request.mediaId,
                 )
-                resolveViaLegacyClients(request)
+                val resolvedAuthState =
+                    YTPlayerUtils.ensureYoutubeiPoTokensForPlayback(
+                        videoId = request.mediaId,
+                        authState = request.authState,
+                    )
+                youtubeiRepository.resolve(
+                    request = request.copy(authState = resolvedAuthState),
+                    priority = priority,
+                )
             }
         }
 
