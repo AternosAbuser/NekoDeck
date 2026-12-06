@@ -152,6 +152,8 @@ import moe.rukamori.archivetune.constants.PlayerHorizontalPadding
 import moe.rukamori.archivetune.constants.SliderStyle
 import moe.rukamori.archivetune.db.entities.FormatEntity
 import moe.rukamori.archivetune.db.entities.codecLabel
+import moe.rukamori.archivetune.db.entities.isDolbyAtmos
+import moe.rukamori.archivetune.db.entities.isSpatialAudio
 import moe.rukamori.archivetune.extensions.togglePlayPause
 import moe.rukamori.archivetune.extensions.toggleRepeatMode
 import moe.rukamori.archivetune.models.MediaMetadata
@@ -2879,35 +2881,67 @@ private fun V8QualityChip(
     modifier: Modifier = Modifier,
 ) {
     val label =
-        remember(currentFormat.mimeType, currentFormat.codecs) {
+        remember(
+            currentFormat.mimeType,
+            currentFormat.codecs,
+            currentFormat.bitrate,
+            currentFormat.sampleRate,
+        ) {
             currentFormat.codecLabel()
+        }
+    val isAtmosOrSpatial =
+        remember(currentFormat.mimeType, currentFormat.codecs) {
+            currentFormat.isDolbyAtmos() || currentFormat.isSpatialAudio()
+        }
+    val isLossless =
+        remember(label) {
+            label.equals("Lossless", ignoreCase = true) || label.contains("kHz", ignoreCase = true)
+        }
+    val accentTint =
+        when {
+            isAtmosOrSpatial -> Color(0xFF7DD3FC)
+            isLossless -> Color(0xFFFCD34D)
+            else -> foreground.copy(alpha = 0.78f)
         }
 
     Surface(
-        shape = RoundedCornerShape(6.dp),
-        color = foreground.copy(alpha = 0.1f),
+        shape = CircleShape,
+        color =
+            if (isAtmosOrSpatial || isLossless) {
+                accentTint.copy(alpha = 0.14f)
+            } else {
+                foreground.copy(alpha = 0.1f)
+            },
         border =
             androidx.compose.foundation.BorderStroke(
                 width = 1.dp,
-                color = foreground.copy(alpha = 0.13f),
+                color =
+                    if (isAtmosOrSpatial || isLossless) {
+                        accentTint.copy(alpha = 0.34f)
+                    } else {
+                        foreground.copy(alpha = 0.14f)
+                    },
             ),
         modifier = modifier,
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp),
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
         ) {
             Icon(
                 painter = painterResource(R.drawable.graphic_eq),
                 contentDescription = null,
-                tint = foreground.copy(alpha = 0.72f),
-                modifier = Modifier.size(15.dp),
+                tint = accentTint,
+                modifier = Modifier.size(14.dp),
             )
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelSmall,
-                color = foreground.copy(alpha = 0.72f),
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.4.sp,
+                ),
+                color = accentTint,
                 maxLines = 1,
             )
         }

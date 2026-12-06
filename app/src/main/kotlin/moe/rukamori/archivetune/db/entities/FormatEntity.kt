@@ -30,18 +30,68 @@ data class FormatEntity(
 
 fun FormatEntity.containerLabel(): String = mimeType.substringAfter("/").substringBefore(";").uppercase()
 
+fun FormatEntity.isSpatialAudio(): Boolean {
+    val rawCodec = codecs.uppercase()
+    val rawMime = mimeType.uppercase()
+    return rawCodec.contains("EAC3") ||
+        rawCodec.contains("EC-3") ||
+        rawCodec.contains("AC-4") ||
+        rawCodec.contains("AC4") ||
+        rawCodec.contains("AC-3") ||
+        rawCodec.contains("AC3") ||
+        rawCodec.contains("MHA1") ||
+        rawCodec.contains("MHM1") ||
+        rawCodec.contains("ATMOS") ||
+        rawMime.contains("EAC3") ||
+        rawMime.contains("EC-3") ||
+        rawMime.contains("AC4") ||
+        rawMime.contains("AC3")
+}
+
+fun FormatEntity.isDolbyAtmos(): Boolean {
+    val rawCodec = codecs.uppercase()
+    val rawMime = mimeType.uppercase()
+    return rawCodec.contains("EAC3-JOC") ||
+        rawCodec.contains("EC-3") ||
+        rawCodec.contains("EAC3") ||
+        rawCodec.contains("AC-4") ||
+        rawCodec.contains("AC4") ||
+        rawCodec.contains("ATMOS") ||
+        rawMime.contains("EAC3-JOC") ||
+        rawMime.contains("EAC3") ||
+        rawMime.contains("AC4")
+}
+
+fun FormatEntity.isAacCodec(): Boolean {
+    val rawCodec = codecs.uppercase()
+    val rawMime = mimeType.uppercase()
+    return rawCodec.contains("AAC") ||
+        rawCodec.contains("MP4A") ||
+        rawMime.contains("AAC") ||
+        rawMime.contains("MP4A") ||
+        rawMime.contains("MP4") ||
+        rawMime.contains("M4A")
+}
+
 fun FormatEntity.codecLabel(): String {
     val rawCodec = codecs.ifBlank { mimeType.substringAfter("/") }.uppercase()
     val rawMime = mimeType.substringAfter("/").substringBefore(";").uppercase()
+    val isHiResSampleRate = (sampleRate ?: 0) > 48_000
 
     return when {
-        rawCodec.contains("FLAC") || rawCodec.contains("ALAC") -> "Lossless"
-        rawCodec.contains("OPUS") -> "OPUS"
-        rawCodec.contains("AAC") || rawCodec.contains("MP4A") -> "AAC"
-        rawCodec.contains("VORBIS") -> "VORBIS"
-        rawMime.contains("OPUS") -> "OPUS"
-        rawMime.contains("AAC") || rawMime.contains("MP4A") -> "AAC"
-        rawMime.contains("VORBIS") -> "VORBIS"
+        isDolbyAtmos() -> "DOLBY ATMOS"
+        isSpatialAudio() -> "SPATIAL"
+        rawCodec.contains("FLAC") || rawCodec.contains("ALAC") || rawMime.contains("FLAC") -> {
+            if (isHiResSampleRate) {
+                "24/${formattedSampleRate()?.removeSuffix(" kHz") ?: "96"}kHz"
+            } else {
+                "Lossless"
+            }
+        }
+        rawCodec.contains("OPUS") || rawMime.contains("OPUS") -> "OPUS"
+        isAacCodec() -> if (bitrate in 1..128_000) "HE-AAC" else "AAC"
+        rawCodec.contains("VORBIS") || rawMime.contains("VORBIS") -> "VORBIS"
+        rawCodec.contains("MP3") || rawMime.contains("MPEG") -> "MP3"
         rawMime.isNotBlank() -> rawMime
         else -> rawCodec
     }
