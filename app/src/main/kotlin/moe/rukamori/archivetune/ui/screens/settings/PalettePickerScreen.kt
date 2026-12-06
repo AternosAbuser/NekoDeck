@@ -1082,7 +1082,7 @@ fun ThemeCreatorScreen(navController: NavController) {
     val (_, setDynamicThemeEnabled) =
         rememberPreference(
             key = DynamicThemeKey,
-            defaultValue = true,
+            defaultValue = false,
         )
 
     val seedFromPrefs =

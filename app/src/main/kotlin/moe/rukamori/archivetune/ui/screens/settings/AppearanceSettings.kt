@@ -180,7 +180,7 @@ fun AppearanceSettings(navController: NavController) {
     val (dynamicTheme, onDynamicThemeChange) =
         rememberPreference(
             DynamicThemeKey,
-            defaultValue = true,
+            defaultValue = false,
         )
     val (wallpaperExtractionFailed) =
         rememberPreference(
