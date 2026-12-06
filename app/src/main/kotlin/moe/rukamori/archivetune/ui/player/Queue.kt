@@ -164,7 +164,7 @@ fun Queue(
             onDone = { onAction(QueueAction.CreatePlaylist(it)) },
         )
     }
-    val playerDesignStyle by rememberEnumPreference(key = PlayerDesignStyleKey, defaultValue = PlayerDesignStyle.V4)
+    val playerDesignStyle by rememberEnumPreference(key = PlayerDesignStyleKey, defaultValue = PlayerDesignStyle.V8)
     val (showCodecOnPlayer) = rememberPreference(booleanPreferencesKey("show_codec_on_player"), false)
     val openQueue = remember(playerBottomSheetState, state) {
         {
