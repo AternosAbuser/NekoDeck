@@ -1529,6 +1529,30 @@ class MusicService :
             }
 
         dataStore.data
+            .map { it[AudioQualityKey].toEnum(AudioQuality.AUTO) }
+            .distinctUntilChanged()
+            .drop(1)
+            .collectLatest(scope) {
+                resolveAudioStream.clear()
+                YTPlayerUtils.clearPlaybackAuthCaches()
+                val snapshot = capturePlaybackRecoverySnapshot() ?: return@collectLatest
+                val mediaId = snapshot.mediaId
+                if (mediaId.isLocalMediaId() ||
+                    player.currentMediaItem?.localConfiguration?.uri?.shouldBypassPlayerCache() == true
+                ) {
+                    return@collectLatest
+                }
+                val isDownloaded = withContext(Dispatchers.IO) { downloadCache.isFullyCached(mediaId) }
+                if (isDownloaded) return@collectLatest
+                withContext(Dispatchers.IO) {
+                    runCatching { playerCache.removeResource(mediaId) }
+                }
+                if (player.currentMediaItem?.mediaId == mediaId) {
+                    preparePlaybackFromSnapshot(snapshot)
+                }
+            }
+
+        dataStore.data
             .map { it[DiscordTokenKey] to (it[EnableDiscordRPCKey] ?: true) }
             .debounce(300)
             .distinctUntilChanged()
