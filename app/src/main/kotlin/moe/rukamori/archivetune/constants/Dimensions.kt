@@ -21,9 +21,9 @@ const val CONTENT_TYPE_PLAYLIST = 5
 
 val NavigationBarHorizontalPadding = 12.dp
 val NavigationBarBottomPadding = 10.dp
-val NavigationBarMaxWidth = 420.dp
-val NavigationBarHeight = 78.dp
-val MiniPlayerHeight = 70.dp
+val NavigationBarMaxWidth = 360.dp
+val NavigationBarHeight = 60.dp
+val MiniPlayerHeight = 64.dp
 val MiniPlayerBottomSpacing = 4.dp
 val FloatingBarStandaloneCornerRadius = 32.dp
 val FloatingBarOuterCornerRadius = 28.dp
