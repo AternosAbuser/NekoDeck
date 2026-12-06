@@ -112,6 +112,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
@@ -1529,7 +1530,10 @@ class MusicService :
             }
 
         dataStore.data
-            .map { it[AudioQualityKey].toEnum(AudioQuality.AUTO) }
+            .map { prefs ->
+                runCatching { prefs[AudioQualityKey]?.let(AudioQuality::valueOf) }.getOrNull()
+                    ?: AudioQuality.AUTO
+            }
             .distinctUntilChanged()
             .drop(1)
             .collectLatest(scope) {
