@@ -57,7 +57,7 @@ import moe.rukamori.archivetune.ui.component.SonoraContinuousShape
 import kotlin.math.abs
 import kotlin.math.min
 
-val DefaultThemeColor = Color(0xFF5A67FF)
+val DefaultThemeColor = Color(0xFF22D3EE)
 val LocalArchiveTuneFontPreference = staticCompositionLocalOf { AppFontPreference.DEFAULT }
 val LocalArchiveTuneFontFamily = staticCompositionLocalOf { AppFontFamily }
 
@@ -157,7 +157,11 @@ fun ArchiveTuneTheme(
 
     val colorScheme =
         remember(baseColorScheme, pureBlack, darkTheme) {
-            if (darkTheme && pureBlack) baseColorScheme.pureBlack(true) else baseColorScheme
+            when {
+                darkTheme && pureBlack -> baseColorScheme.pureBlack(true)
+                darkTheme -> baseColorScheme.sonoraObsidianSurfaces()
+                else -> baseColorScheme
+            }
         }
 
     val animatedColorScheme =
@@ -479,6 +483,19 @@ fun ColorScheme.pureBlack(apply: Boolean) =
     } else {
         this
     }
+
+private fun ColorScheme.sonoraObsidianSurfaces(): ColorScheme =
+    copy(
+        background = Color(0xFF090C12),
+        surface = Color(0xFF0B0F17),
+        surfaceDim = Color(0xFF070A0F),
+        surfaceBright = Color(0xFF171E2C),
+        surfaceContainerLowest = Color(0xFF06080D),
+        surfaceContainerLow = Color(0xFF101520),
+        surfaceContainer = Color(0xFF141B29),
+        surfaceContainerHigh = Color(0xFF1B2436),
+        surfaceContainerHighest = Color(0xFF232E44),
+    )
 
 val ColorSaver =
     object : Saver<Color, Int> {
