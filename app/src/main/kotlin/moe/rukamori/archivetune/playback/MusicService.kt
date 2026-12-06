@@ -8184,7 +8184,26 @@ class MusicService :
 
     private fun createMediaSourceFactory(): androidx.media3.exoplayer.source.MediaSource.Factory =
         ModuleMediaSourceFactory(
-            delegate = DefaultMediaSourceFactory(createDataSourceFactory(), DefaultExtractorsFactory()),
+            delegate =
+                DefaultMediaSourceFactory(createDataSourceFactory(), DefaultExtractorsFactory())
+                    .setLoadErrorHandlingPolicy(
+                        object : androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy() {
+                            override fun getRetryDelayMsFor(
+                                loadErrorInfo: androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy.LoadErrorInfo,
+                            ): Long {
+                                var cause: Throwable? = loadErrorInfo.exception
+                                while (cause != null) {
+                                    if (cause is androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException &&
+                                        cause.responseCode in RETRYABLE_STREAM_RESPONSE_CODES
+                                    ) {
+                                        return C.TIME_UNSET
+                                    }
+                                    cause = cause.cause
+                                }
+                                return super.getRetryDelayMsFor(loadErrorInfo)
+                            }
+                        },
+                    ),
             resolver = moduleAudio,
             bindings = moduleBindings,
             storage = moduleStorage,
