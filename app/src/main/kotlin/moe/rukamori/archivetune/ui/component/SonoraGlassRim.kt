@@ -32,16 +32,16 @@ fun Modifier.sonoraGlassRim(
     forceLightRim: Boolean = true,
 ): Modifier {
     val isDark = forceLightRim || MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val rimColor = if (isDark) Color.White else Color.White
+    val rimColor = Color.White
     val shadowRim = if (isDark) Color.White else MaterialTheme.colorScheme.outline
     val brush = remember(isDark, intensity, shadowRim) {
-        val topAlpha = (if (isDark) 0.42f else 0.72f) * intensity
-        val midAlpha = (if (isDark) 0.06f else 0.14f) * intensity
-        val lowAlpha = (if (isDark) 0.02f else 0.05f) * intensity
-        val bottomAlpha = (if (isDark) 0.22f else 0.28f) * intensity
+        val topAlpha = (if (isDark) 0.48f else 0.78f) * intensity
+        val midAlpha = (if (isDark) 0.09f else 0.18f) * intensity
+        val lowAlpha = (if (isDark) 0.03f else 0.06f) * intensity
+        val bottomAlpha = (if (isDark) 0.26f else 0.32f) * intensity
         Brush.linearGradient(
             0f to rimColor.copy(alpha = topAlpha.coerceIn(0f, 1f)),
-            0.32f to rimColor.copy(alpha = midAlpha.coerceIn(0f, 1f)),
+            0.30f to rimColor.copy(alpha = midAlpha.coerceIn(0f, 1f)),
             0.68f to shadowRim.copy(alpha = lowAlpha.coerceIn(0f, 1f)),
             1f to shadowRim.copy(alpha = bottomAlpha.coerceIn(0f, 1f)),
         )
