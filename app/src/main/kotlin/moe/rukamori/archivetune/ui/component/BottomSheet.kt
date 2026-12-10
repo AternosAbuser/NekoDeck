@@ -14,8 +14,8 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.snap
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.DraggableState
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -47,7 +47,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
@@ -75,6 +78,11 @@ import kotlinx.coroutines.withContext
 import moe.rukamori.archivetune.LocalAnimationsDisabled
 import moe.rukamori.archivetune.constants.BottomSheetAnimationSpec
 import moe.rukamori.archivetune.constants.BottomSheetSoftAnimationSpec
+import moe.rukamori.archivetune.constants.ColorOsContentRevealProgress
+import moe.rukamori.archivetune.constants.colorOsOpenSpring
+import moe.rukamori.archivetune.constants.MiniPlayerHeight
+import moe.rukamori.archivetune.constants.NavigationBarHorizontalPadding
+import androidx.compose.ui.graphics.TransformOrigin
 import moe.rukamori.archivetune.constants.NavigationBarAnimationSpec
 
 /**
@@ -92,6 +100,16 @@ fun BottomSheet(
     collapsedContent: @Composable BoxScope.() -> Unit,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val revealContent by remember(state) {
+        derivedStateOf {
+            if (state.playerMotion) {
+                // Build the player while the pill is still small, so the heavy first frame isn't at the reveal.
+                state.isExpandedOrExpanding || state.motionProgress > 0.03f
+            } else {
+                !state.isCollapsed
+            }
+        }
+    }
     Box(
         modifier =
             modifier
@@ -103,29 +121,63 @@ fun BottomSheet(
                             .coerceAtLeast(0)
                     IntOffset(x = 0, y = y)
                 }.bottomSheetDraggable(state, onDismiss)
-                .clip(
-                    RoundedCornerShape(
-                        topStart = if (!state.isExpanded) 16.dp else 0.dp,
-                        topEnd = if (!state.isExpanded) 16.dp else 0.dp,
-                    ),
-                ).background(
-                    backgroundColor.copy(
-                        alpha = backgroundColor.alpha * state.progress.coerceIn(0f, 1f),
-                    ),
-                ),
+                .then(
+                    if (state.playerMotion) Modifier else {
+                        val radius = if (state.isExpanded) 0.dp else 16.dp
+                        Modifier.clip(RoundedCornerShape(topStart = radius, topEnd = radius))
+                    },
+                ).drawBehind {
+                    val progress = state.motionProgress
+                    if (state.playerMotion) {
+                        if (progress > 0f) {
+                            // Grow the real mini-player pill into the full player: all four edges move together.
+                            val remaining = 1f - progress
+                            val inset = NavigationBarHorizontalPadding.toPx() * remaining
+                            val pillBottom = MiniPlayerHeight.toPx()
+                            drawRoundRect(
+                                color = backgroundColor,
+                                topLeft = Offset(inset, 0f),
+                                size = Size(
+                                    (size.width - 2f * inset).coerceAtLeast(0f),
+                                    pillBottom + (size.height - pillBottom) * progress,
+                                ),
+                                cornerRadius = CornerRadius(26.dp.toPx() * remaining),
+                                alpha = (progress * 5f).coerceAtMost(1f),
+                            )
+                        }
+                    } else {
+                        drawRect(backgroundColor, alpha = progress)
+                    }
+                },
     ) {
         if (state.isExpandedOrExpanding && backHandlerEnabled) {
             BackHandler(onBack = state::collapseSoft)
         }
 
-        if (!state.isCollapsed) {
+        if (revealContent) {
             BoxWithConstraints(
                 modifier =
                     Modifier
                         .fillMaxSize()
-                        .graphicsLayer {
-                            alpha = ((state.progress - 0.25f) * 4).coerceIn(0f, 1f)
-                        },
+                        .then(
+                            if (state.playerMotion) {
+                                Modifier.graphicsLayer {
+                                    val p = ((state.motionProgress - ColorOsContentRevealProgress) /
+                                        (1f - ColorOsContentRevealProgress)).coerceIn(0f, 1f)
+                                    if (p < 1f) {
+                                        alpha = p
+                                        val s = 0.94f + 0.06f * p
+                                        scaleX = s
+                                        scaleY = s
+                                        transformOrigin = TransformOrigin(0.5f, 1f)
+                                    }
+                                }
+                            } else {
+                                Modifier.graphicsLayer {
+                                    alpha = ((state.motionProgress - 0.25f) * 4).coerceIn(0f, 1f)
+                                }
+                            },
+                        ),
                 content = content,
             )
         }
@@ -135,8 +187,10 @@ fun BottomSheet(
                 modifier =
                     Modifier
                         .graphicsLayer {
-                            alpha = 1f - (state.progress * 4).coerceAtMost(1f)
+                            val fadeRate = if (state.playerMotion) 1.6f else 4f
+                            alpha = 1f - (state.motionProgress * fadeRate).coerceAtMost(1f)
                         }.clickable(
+                            enabled = !state.playerMotion || !state.isExpandedOrExpanding,
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null,
                             onClick = onCollapsedContentClick ?: state::expandSoft,
@@ -157,6 +211,7 @@ class BottomSheetState(
     private val animationsDisabled: Boolean,
     collapsedBound: Dp,
     initialAnchor: Int = DISMISSED_ANCHOR,
+    internal val playerMotion: Boolean = false,
 ) : DraggableState by draggableState {
     private val collapsedBoundState = mutableStateOf(collapsedBound)
 
@@ -240,8 +295,20 @@ class BottomSheetState(
         get() = targetAnchor == EXPANDED_ANCHOR
 
     val progress by derivedStateOf {
-        1f - (animatable.upperBound!! - animatable.value) / (animatable.upperBound!! - collapsedBound)
+        val travel = expandedBound - collapsedBound
+        if (travel > 0.dp) (value - collapsedBound) / travel else if (isExpanded) 1f else 0f
     }
+
+    internal val motionProgress: Float
+        get() = progress.coerceIn(0f, 1f)
+
+    private fun settleSpec(opening: Boolean, soft: Boolean): AnimationSpec<Dp> =
+        when {
+            animationsDisabled -> snap()
+            playerMotion -> if (opening) PlayerOpenSpring else PlayerCloseSpring
+            soft -> BottomSheetSoftAnimationSpec
+            else -> BottomSheetAnimationSpec
+        }
 
     private fun updateAnchor(anchor: Int) {
         targetAnchor = anchor
@@ -265,19 +332,19 @@ class BottomSheetState(
     }
 
     private fun collapse() {
-        collapse(if (animationsDisabled) snap() else BottomSheetAnimationSpec)
+        collapse(settleSpec(opening = false, soft = false))
     }
 
     private fun expand() {
-        expand(if (animationsDisabled) snap() else BottomSheetAnimationSpec)
+        expand(settleSpec(opening = true, soft = false))
     }
 
     fun collapseSoft() {
-        collapse(if (animationsDisabled) snap() else BottomSheetSoftAnimationSpec)
+        collapse(settleSpec(opening = false, soft = true))
     }
 
     fun expandSoft() {
-        expand(if (animationsDisabled) snap() else BottomSheetSoftAnimationSpec)
+        expand(settleSpec(opening = true, soft = true))
     }
 
     fun dismiss() {
@@ -409,12 +476,16 @@ const val EXPANDED_ANCHOR = 2
 const val COLLAPSED_ANCHOR = 1
 const val DISMISSED_ANCHOR = 0
 
+private val PlayerOpenSpring = colorOsOpenSpring<Dp>()
+private val PlayerCloseSpring = spring<Dp>(dampingRatio = 1f, stiffness = 540f)
+
 @Composable
 fun rememberBottomSheetState(
     dismissedBound: Dp,
     expandedBound: Dp,
     collapsedBound: Dp = dismissedBound,
     initialAnchor: Int = DISMISSED_ANCHOR,
+    playerMotion: Boolean = false,
 ): BottomSheetState {
     val density = LocalDensity.current
     val coroutineScope = rememberCoroutineScope()
@@ -424,7 +495,7 @@ fun rememberBottomSheetState(
         mutableIntStateOf(initialAnchor)
     }
     val state =
-        remember(dismissedBound, expandedBound, density, coroutineScope, animationsDisabled) {
+        remember(dismissedBound, expandedBound, density, coroutineScope, animationsDisabled, playerMotion) {
             val lowerBound = dismissedBound.coerceAtMost(expandedBound)
             val initialValue =
                 when (previousAnchor) {
@@ -450,6 +521,7 @@ fun rememberBottomSheetState(
                 animationsDisabled = animationsDisabled,
                 collapsedBound = collapsedBound.coerceIn(lowerBound, expandedBound),
                 initialAnchor = previousAnchor,
+                playerMotion = playerMotion,
             )
         }
 

@@ -1160,6 +1160,7 @@ class MainActivity : ComponentActivity() {
                                     MiniPlayerBottomSpacing +
                                     MiniPlayerHeight,
                             expandedBound = maxHeight,
+                            playerMotion = true,
                         )
                     var homeOverflowMenuExpanded by rememberSaveable { mutableStateOf(false) }
                     val showHomeOverflowFab =

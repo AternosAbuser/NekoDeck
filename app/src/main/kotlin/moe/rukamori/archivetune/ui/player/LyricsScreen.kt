@@ -51,6 +51,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -63,6 +65,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
@@ -100,6 +103,7 @@ import moe.rukamori.archivetune.LocalDatabase
 import moe.rukamori.archivetune.LocalPlayerConnection
 import moe.rukamori.archivetune.R
 import moe.rukamori.archivetune.constants.BlurRadiusKey
+import moe.rukamori.archivetune.constants.ColorOsContentRevealProgress
 import moe.rukamori.archivetune.constants.DisableBlurKey
 import moe.rukamori.archivetune.constants.EnableHapticFeedbackKey
 import moe.rukamori.archivetune.constants.LyricsBackgroundStyle
@@ -138,12 +142,13 @@ private val AppleMusicFallbackGradient =
 
 @Suppress("UNUSED_PARAMETER")
 @Composable
-fun LyricsScreen(
+internal fun LyricsScreen(
     mediaMetadata: MediaMetadata,
     onBackClick: () -> Unit,
     navController: NavController,
     lyricsSyncOffset: Int,
     onLyricsSyncOffsetChange: (Int) -> Unit,
+    entranceProgress: State<Float>,
     onQueueClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     backHandlerEnabled: Boolean = true,
@@ -346,6 +351,9 @@ fun LyricsScreen(
 
     val isLoading = playbackState == STATE_BUFFERING || sliderPosition != null
     val orientation = LocalConfiguration.current.orientation
+    val entranceSettled by remember(entranceProgress) {
+        derivedStateOf { entranceProgress.value >= 0.99f }
+    }
 
     BackHandler(enabled = backHandlerEnabled, onBack = onBackClick)
 
@@ -358,7 +366,7 @@ fun LyricsScreen(
             style = lyricsBackground,
             mediaMetadata = mediaMetadata,
             gradientColors = gradientColors,
-            disableBlur = disableBlur,
+            disableBlur = disableBlur || !entranceSettled,
             blurRadius = blurRadius,
             playerCustomImageUri = playerCustomImageUri,
             playerCustomBlur = playerCustomBlur,
@@ -406,6 +414,7 @@ fun LyricsScreen(
                         foregroundColor = foregroundColor,
                         sliderPositionProvider = { sliderPosition },
                         lyricsSyncOffset = lyricsSyncOffset,
+                        entranceProgress = entranceProgress,
                         modifier =
                             Modifier
                                 .weight(1.15f)
@@ -460,6 +469,7 @@ fun LyricsScreen(
                     foregroundColor = foregroundColor,
                     sliderPositionProvider = { sliderPosition },
                     lyricsSyncOffset = lyricsSyncOffset,
+                    entranceProgress = entranceProgress,
                     modifier =
                         Modifier
                             .weight(1f)
@@ -537,6 +547,7 @@ private fun LyricsScreenBackground(
                 AppleMusicBackground(
                     mediaMetadata = mediaMetadata,
                     gradientColors = gradientColors,
+                    showArtwork = !disableBlur,
                 )
             }
 
@@ -570,6 +581,7 @@ private fun LyricsScreenBackground(
 private fun AppleMusicBackground(
     mediaMetadata: MediaMetadata,
     gradientColors: List<Color>,
+    showArtwork: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = if (gradientColors.isNotEmpty()) gradientColors else AppleMusicFallbackGradient
@@ -599,9 +611,9 @@ private fun AppleMusicBackground(
                 .fillMaxSize()
                 .background(AppleMusicFallbackGradient.last()),
     ) {
-        AnimatedContent(
+        if (showArtwork) AnimatedContent(
             targetState = mediaMetadata.thumbnailUrl,
-            transitionSpec = { fadeIn(tween(700)) togetherWith fadeOut(tween(700)) },
+            transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(300)) },
             label = "lyrics-apple-background",
         ) { thumbnailUrl ->
             if (thumbnailUrl != null) {
@@ -786,6 +798,7 @@ private fun AppleMusicLyricsPane(
     foregroundColor: Color,
     sliderPositionProvider: () -> Long?,
     lyricsSyncOffset: Int,
+    entranceProgress: State<Float>,
     modifier: Modifier = Modifier,
 ) {
     LyricsContent(
@@ -796,7 +809,11 @@ private fun AppleMusicLyricsPane(
         modifier =
             modifier
                 .fillMaxSize()
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 24.dp)
+                .graphicsLayer {
+                    val remaining = (1f - entranceProgress.value) / (1f - ColorOsContentRevealProgress)
+                    translationY = 18.dp.toPx() * remaining.coerceIn(0f, 1f)
+                },
         textColor = foregroundColor,
     )
 }

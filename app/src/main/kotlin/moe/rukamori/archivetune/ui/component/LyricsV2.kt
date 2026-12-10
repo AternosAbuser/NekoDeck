@@ -16,6 +16,8 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -109,6 +111,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import moe.rukamori.archivetune.LocalAnimationsDisabled
 import moe.rukamori.archivetune.LocalPlayerConnection
 import moe.rukamori.archivetune.R
 import moe.rukamori.archivetune.constants.PlayerBackgroundStyle
@@ -199,6 +202,7 @@ fun LyricsV2(
     val glowFactor = preferences?.v2GlowFactor ?: 1f
     val fillTransitionWidth = preferences?.v2FillTransitionWidthDp ?: 8f
     val lrcBounceEnabled = preferences?.v2LrcBounceEnabled ?: true
+    val motionDisabled = LocalAnimationsDisabled.current
     val lyricsFontFamily = rememberArchiveTuneLyricsFontFamily()
     val playerBackground by rememberEnumPreference(PlayerBackgroundStyleKey, PlayerBackgroundStyle.DEFAULT)
 
@@ -648,14 +652,14 @@ fun LyricsV2(
                         ),
                     label = "v2LyricBlur",
                 )
-                val animatedLineScale by androidx.compose.animation.core.animateFloatAsState(
-                    targetValue = if (isActive) 1f else 0.95f,
-                    animationSpec =
-                        androidx.compose.animation.core.tween(
-                            durationMillis = 166,
-                            easing = androidx.compose.animation.core.FastOutSlowInEasing,
-                        ),
-                    label = "v2LineScale",
+                val focus = animateFloatAsState(
+                    targetValue = if (motionDisabled || !isSynced || isActive || isManualScrolling) 1f else 0f,
+                    animationSpec = when {
+                        motionDisabled -> snap()
+                        isActive -> spring(dampingRatio = 0.74f, stiffness = 500f)
+                        else -> spring(dampingRatio = 1f, stiffness = 650f)
+                    },
+                    label = "lyricLineFocus",
                 )
                 val animatedLineAlpha by androidx.compose.animation.core.animateFloatAsState(
                     targetValue = lineAlpha,
@@ -739,8 +743,12 @@ fun LyricsV2(
                                         Modifier
                                     },
                                 ).graphicsLayer {
-                                    scaleX = animatedLineScale
-                                    scaleY = animatedLineScale
+                                    val emphasis = focus.value
+                                    scaleX = 0.96f + 0.04f * emphasis
+                                    scaleY = scaleX
+                                    if (isSynced && !isManualScrolling && !motionDisabled) {
+                                        translationY = -3.dp.toPx() * emphasis
+                                    }
                                     alpha = animatedLineAlpha
                                     transformOrigin = lineTransformOrigin
                                 }.combinedClickable(

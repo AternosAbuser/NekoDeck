@@ -23,6 +23,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -88,6 +89,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -146,6 +148,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import moe.rukamori.archivetune.LocalAnimationsDisabled
 import moe.rukamori.archivetune.LocalDownloadUtil
 import moe.rukamori.archivetune.LocalPlayerConnection
 import moe.rukamori.archivetune.R
@@ -159,6 +162,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import moe.rukamori.archivetune.constants.BackdropBlurAmountKey
 import moe.rukamori.archivetune.constants.BackdropEnabledKey
 import moe.rukamori.archivetune.constants.BlurRadiusKey
+import moe.rukamori.archivetune.constants.ColorOsContentRevealProgress
+import moe.rukamori.archivetune.constants.colorOsOpenSpring
 import moe.rukamori.archivetune.constants.DarkModeKey
 import moe.rukamori.archivetune.constants.DisableBlurKey
 import moe.rukamori.archivetune.constants.EnableHapticFeedbackKey
@@ -402,18 +407,6 @@ fun BottomSheetPlayer(
             val useDarkTheme =
                 if (darkTheme == DarkMode.AUTO) isSystemInDarkTheme else darkTheme == DarkMode.ON
             useDarkTheme && pureBlack
-        }
-    val backgroundColor =
-        if (useBlackBackground && state.value > state.collapsedBound) {
-            val progress =
-                ((state.value - state.collapsedBound) / (state.expandedBound - state.collapsedBound))
-                    .coerceIn(0f, 1f)
-            Color.Black.copy(alpha = progress)
-        } else {
-            val progress =
-                ((state.value - state.collapsedBound) / (state.expandedBound - state.collapsedBound))
-                    .coerceIn(0f, 1f)
-            MaterialTheme.colorScheme.surfaceContainer.copy(alpha = progress)
         }
 
     val playbackState by playerConnection.playbackState.collectAsState()
@@ -1107,84 +1100,15 @@ fun BottomSheetPlayer(
                         }
                     }
                 },
-        backgroundColor =
-            if (playerDesignStyle == PlayerDesignStyle.V9) {
-                val progress =
-                    ((state.value - state.collapsedBound) / (state.expandedBound - state.collapsedBound))
-                        .coerceIn(0f, 1f)
-                val fadeProgress =
-                    if (progress < 0.2f) {
-                        ((0.2f - progress) / 0.2f).coerceIn(0f, 1f)
-                    } else {
-                        0f
-                    }
-                dynamicBgColor.copy(alpha = 1f - fadeProgress)
-            } else if (playerDesignStyle == PlayerDesignStyle.V10) {
-                val progress =
-                    ((state.value - state.collapsedBound) / (state.expandedBound - state.collapsedBound))
-                        .coerceIn(0f, 1f)
-                val fadeProgress =
-                    if (progress < 0.2f) {
-                        ((0.2f - progress) / 0.2f).coerceIn(0f, 1f)
-                    } else {
-                        0f
-                    }
-                dynamicV10FieldColor.copy(alpha = 1f - fadeProgress)
-            } else if (playerDesignStyle == PlayerDesignStyle.V7 || playerDesignStyle == PlayerDesignStyle.V8) {
-                val progress =
-                    ((state.value - state.collapsedBound) / (state.expandedBound - state.collapsedBound))
-                        .coerceIn(0f, 1f)
-                val fadeProgress =
-                    if (progress < 0.2f) {
-                        ((0.2f - progress) / 0.2f).coerceIn(0f, 1f)
-                    } else {
-                        0f
-                    }
-                Color.Black.copy(alpha = 1f - fadeProgress)
-            } else {
-                when (playerBackground) {
-                    PlayerBackgroundStyle.BLUR, PlayerBackgroundStyle.GRADIENT -> {
-                        // Apply same enhanced fade logic to blur/gradient backgrounds
-                        val progress =
-                            ((state.value - state.collapsedBound) / (state.expandedBound - state.collapsedBound))
-                                .coerceIn(0f, 1f)
-
-                        // Only start fading when very close to dismissal (last 20%)
-                        val fadeProgress =
-                            if (progress < 0.2f) {
-                                ((0.2f - progress) / 0.2f).coerceIn(0f, 1f)
-                            } else {
-                                0f
-                            }
-
-                        MaterialTheme.colorScheme.surface.copy(alpha = 1f - fadeProgress)
-                    }
-
-                    else -> {
-                        // Enhanced background - stable until last 20% of drag (both normal and pure black)
-                        // Calculate progress for fade effect
-                        val progress =
-                            ((state.value - state.collapsedBound) / (state.expandedBound - state.collapsedBound))
-                                .coerceIn(0f, 1f)
-
-                        // Only start fading when very close to dismissal (last 20%)
-                        val fadeProgress =
-                            if (progress < 0.2f) {
-                                ((0.2f - progress) / 0.2f).coerceIn(0f, 1f)
-                            } else {
-                                0f
-                            }
-
-                        if (useBlackBackground) {
-                            // Apply same logic to pure black background
-                            Color.Black.copy(alpha = 1f - fadeProgress)
-                        } else {
-                            // Apply same logic to normal theme
-                            MaterialTheme.colorScheme.surface.copy(alpha = 1f - fadeProgress)
-                        }
-                    }
-                }
-            },
+        backgroundColor = when {
+            playerDesignStyle == PlayerDesignStyle.V9 -> dynamicBgColor
+            playerDesignStyle == PlayerDesignStyle.V10 -> dynamicV10FieldColor
+            playerDesignStyle == PlayerDesignStyle.V7 || playerDesignStyle == PlayerDesignStyle.V8 -> Color.Black
+            playerBackground == PlayerBackgroundStyle.BLUR || playerBackground == PlayerBackgroundStyle.GRADIENT ->
+                MaterialTheme.colorScheme.surface
+            useBlackBackground -> Color.Black
+            else -> MaterialTheme.colorScheme.surface
+        },
         onDismiss = {
             playerConnection.service.stopAndClearPlayback(clearPersistentState = true)
         },
@@ -1958,7 +1882,7 @@ fun BottomSheetPlayer(
         )
 
         mediaMetadata?.let { metadata ->
-            MikoLyricsTransition(
+            PlayerLyricsTransition(
                 visible = isLyricsScreenVisible,
                 backHandlerEnabled = isLyricsScreenVisible && state.isExpandedOrExpanding,
                 mediaMetadata = metadata,
@@ -2026,7 +1950,7 @@ fun BottomSheetPlayer(
 }
 
 @Composable
-private fun MikoLyricsTransition(
+private fun PlayerLyricsTransition(
     visible: Boolean,
     backHandlerEnabled: Boolean,
     mediaMetadata: MediaMetadata,
@@ -2037,57 +1961,59 @@ private fun MikoLyricsTransition(
     onQueueClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val progress by animateFloatAsState(
+    val animationsDisabled = LocalAnimationsDisabled.current
+    val progress = animateFloatAsState(
         targetValue = if (visible) 1f else 0f,
-        animationSpec =
-            spring(
-                dampingRatio = 0.82f,
-                stiffness = Spring.StiffnessMediumLow,
-            ),
-        label = "mikoLyricsTransition",
+        animationSpec = when {
+            animationsDisabled -> snap()
+            visible -> LyricsOpenSpring
+            else -> LyricsCloseSpring
+        },
+        label = "playerLyricsTransition",
     )
+    val keepContent by remember(progress) { derivedStateOf { progress.value > 0.001f } }
+    val revealContent by remember(progress) { derivedStateOf { progress.value >= ColorOsContentRevealProgress } }
+    val shellColor = MaterialTheme.colorScheme.surface
 
-    val boundedProgress = progress.coerceIn(0f, 1f)
-
-    if (visible || boundedProgress > 0.001f) {
-        val scaleX = 0.92f + (0.08f * boundedProgress)
-        val scaleY = 0.78f + (0.22f * boundedProgress)
-        val alpha = (0.2f + (0.8f * boundedProgress)).coerceIn(0f, 1f)
-        val cornerRadius = 32.dp * (1f - boundedProgress)
-
+    if (visible || keepContent) {
         Box(
-            modifier =
-                modifier
-                    .fillMaxSize()
-                    .graphicsLayer { this.alpha = boundedProgress }
-                    .background(Color.Black.copy(alpha = 0.24f * boundedProgress)),
+            modifier = modifier.fillMaxSize().drawBehind {
+                drawRect(Color.Black, alpha = 0.24f * progress.value.coerceIn(0f, 1f))
+            },
         ) {
             Box(
-                modifier =
-                    Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            transformOrigin = TransformOrigin(0.5f, 1f)
-                            this.scaleX = scaleX
-                            this.scaleY = scaleY
-                            this.alpha = alpha
-                            translationY = size.height * 0.16f * (1f - boundedProgress)
-                        }.clip(RoundedCornerShape(cornerRadius))
-                        .background(MaterialTheme.colorScheme.surface),
+                modifier = Modifier.fillMaxSize().graphicsLayer {
+                    translationY = size.height * 0.16f * (1f - progress.value.coerceIn(0f, 1f))
+                }.drawBehind {
+                    val remaining = 1f - progress.value.coerceIn(0f, 1f)
+                    val inset = 12.dp.toPx() * remaining
+                    drawRoundRect(
+                        shellColor,
+                        topLeft = Offset(inset, 0f),
+                        size = androidx.compose.ui.geometry.Size((size.width - 2f * inset).coerceAtLeast(0f), size.height),
+                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(32.dp.toPx() * remaining),
+                    )
+                },
             ) {
-                LyricsScreen(
-                    mediaMetadata = mediaMetadata,
-                    onBackClick = onDismiss,
-                    navController = navController,
-                    lyricsSyncOffset = lyricsSyncOffset,
-                    onLyricsSyncOffsetChange = onLyricsSyncOffsetChange,
-                    onQueueClick = onQueueClick,
-                    backHandlerEnabled = backHandlerEnabled,
-                )
+                if (revealContent) {
+                    LyricsScreen(
+                        mediaMetadata = mediaMetadata,
+                        onBackClick = onDismiss,
+                        navController = navController,
+                        lyricsSyncOffset = lyricsSyncOffset,
+                        entranceProgress = progress,
+                        onLyricsSyncOffsetChange = onLyricsSyncOffsetChange,
+                        onQueueClick = onQueueClick,
+                        backHandlerEnabled = backHandlerEnabled,
+                    )
+                }
             }
         }
     }
 }
+
+private val LyricsOpenSpring = colorOsOpenSpring<Float>()
+private val LyricsCloseSpring = spring<Float>(dampingRatio = 1f, stiffness = 600f)
 
 @Composable
 private fun V8PlayerBackdrop(

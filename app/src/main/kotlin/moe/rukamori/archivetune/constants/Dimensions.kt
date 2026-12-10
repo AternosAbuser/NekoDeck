@@ -61,3 +61,8 @@ val BottomSheetSoftAnimationSpec =
         dampingRatio = Spring.DampingRatioNoBouncy,
         stiffness = Spring.StiffnessLow,
     )
+
+internal const val ColorOsContentRevealProgress = 0.74f
+
+// Opening response from Lunaris Launcher3's ColorOS window transition.
+internal fun <T> colorOsOpenSpring() = spring<T>(dampingRatio = 1.04f, stiffness = 420f)
