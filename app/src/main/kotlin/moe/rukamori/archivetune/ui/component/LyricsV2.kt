@@ -641,7 +641,8 @@ fun LyricsV2(
                         !isSynced || isActive || (isSelectionModeActive && isSelected) || isManualScrolling -> 0f
                         distanceFromActive == 1 -> 2f
                         distanceFromActive == 2 -> 5f
-                        else -> 12f
+                        distanceFromActive == 3 -> 8f
+                        else -> 0f // lines this far are ~10% alpha; blurring them only costs GPU time
                     }
                 val animatedBlur by androidx.compose.animation.core.animateFloatAsState(
                     targetValue = targetBlur,

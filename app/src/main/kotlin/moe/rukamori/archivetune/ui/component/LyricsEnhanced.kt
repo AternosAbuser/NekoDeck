@@ -507,7 +507,8 @@ fun LyricsEnhanced(
                                 accompanimentLineTextStyle = accompanimentTextStyle,
                                 phoneticTextStyle = phoneticTextStyle,
                                 blendMode = BlendMode.SrcOver,
-                                useBlurEffect = lyricsLineBlur,
+                                // Per-line RenderEffect blur is the main GPU cost while lyrics animate every frame.
+                                useBlurEffect = false,
                                 showTranslation = showTranslations,
                                 showPhonetic = showPhonetics,
                                 anchor = lyricsViewportAnchor,
