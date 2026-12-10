@@ -11,6 +11,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.datasource.HttpDataSource
 import moe.rukamori.archivetune.morideobfuscator.youtubei.YoutubeiException
 import moe.rukamori.archivetune.morideobfuscator.youtubei.YoutubeiFailureKind
+import moe.rukamori.archivetune.playback.stream.StreamProbeException
 import moe.rukamori.archivetune.utils.YTPlayerUtils
 import moe.rukamori.archivetune.utils.potoken.BrokenWebViewException
 import moe.rukamori.archivetune.utils.potoken.PoTokenException
@@ -99,6 +100,7 @@ internal fun PlaybackException.httpStatusCodeOrNull(): Int? {
     var throwable: Throwable? = cause
     while (throwable != null) {
         if (throwable is HttpDataSource.InvalidResponseCodeException) return throwable.responseCode
+        if (throwable is StreamProbeException) return throwable.statusCode
         if (throwable is YoutubeiException && throwable.httpStatus != null) return throwable.httpStatus
         throwable = throwable.cause
     }

@@ -238,8 +238,11 @@ import moe.rukamori.archivetune.playback.preload.NextStreamPreloader
 import moe.rukamori.archivetune.playback.preload.ObservePlaybackPreloadConfigurationUseCase
 import moe.rukamori.archivetune.playback.preload.PlaybackPreloadConfiguration
 import moe.rukamori.archivetune.playback.stream.AudioStreamRequest
+import moe.rukamori.archivetune.playback.stream.PLAYBACK_STREAM_CHUNK_BYTES
+import moe.rukamori.archivetune.playback.stream.PlaybackStreamHttp
 import moe.rukamori.archivetune.playback.stream.ResolveAudioStreamUseCase
 import moe.rukamori.archivetune.playback.stream.ResolvedAudioStream
+import moe.rukamori.archivetune.playback.stream.StreamProbeException
 import moe.rukamori.archivetune.playback.stream.StreamPurpose
 import moe.rukamori.archivetune.playback.queues.EmptyQueue
 import moe.rukamori.archivetune.playback.queues.ListQueue
@@ -270,7 +273,6 @@ import moe.rukamori.archivetune.utils.isLowDataModeActive
 import moe.rukamori.archivetune.utils.reportException
 import moe.rukamori.archivetune.utils.retryWithoutPlaybackLoginContext
 import moe.rukamori.archivetune.widget.LoadWidgetInsightsUseCase
-import okhttp3.OkHttpClient
 import timber.log.Timber
 import java.io.EOFException
 import java.io.FileOutputStream
@@ -325,6 +327,9 @@ class MusicService :
 
     @Inject
     lateinit var resolveAudioStream: ResolveAudioStreamUseCase
+
+    @Inject
+    lateinit var playbackHttp: PlaybackStreamHttp
 
     @Inject
     lateinit var moduleAudio: ResolveModuleAudioUseCase
@@ -411,61 +416,6 @@ class MusicService :
     private val remotePlaybackTrackingUrlCache = ConcurrentHashMap<String, String>()
     private val cacheBypassMediaIds = ConcurrentHashMap.newKeySet<String>()
     private val castMimeTypeCache = LruCache<String, String>(128)
-    private val mediaOkHttpClient: OkHttpClient by lazy {
-        OkHttpClient
-            .Builder()
-            .proxy(YouTube.streamOkHttpProxy)
-            .followRedirects(true)
-            .followSslRedirects(true)
-            .connectTimeout(30, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .addInterceptor { chain ->
-                val request = chain.request()
-                val host = request.url.host
-                val isYouTubeMediaHost =
-                    host.endsWith("googlevideo.com") ||
-                        host.endsWith("googleusercontent.com") ||
-                        host.endsWith("youtube.com") ||
-                        host.endsWith("youtube-nocookie.com") ||
-                        host.endsWith("ytimg.com")
-
-                if (!isYouTubeMediaHost) return@addInterceptor chain.proceed(request)
-
-                val requestProfile = StreamClientUtils.resolveRequestProfile(request.url)
-                val requestBuilder = request.newBuilder()
-                if (request.header("User-Agent") == null) {
-                    requestBuilder.header("User-Agent", requestProfile.userAgent)
-                }
-                if (request.header("Origin") == null && requestProfile.origin != null) {
-                    requestBuilder.header("Origin", requestProfile.origin)
-                }
-                if (request.header("Referer") == null && requestProfile.referer != null) {
-                    requestBuilder.header("Referer", requestProfile.referer)
-                }
-                chain.proceed(
-                    requestBuilder.build(),
-                )
-            }.addNetworkInterceptor { chain ->
-                val request = chain.request()
-                val response = chain.proceed(request)
-                if (response.code == 403 &&
-                    (request.url.host == "googlevideo.com" || request.url.host.endsWith(".googlevideo.com"))
-                ) {
-                    Timber.tag("YoutubeiResolver").w(
-                        "Media HTTP 403 tokenPresent=%s nPresent=%s nError=%s userAgentPresent=%s " +
-                            "rangePresent=%s redirected=%s routeProxy=%s",
-                        !request.url.queryParameter("pot").isNullOrBlank(),
-                        !request.url.queryParameter("n").isNullOrBlank(),
-                        request.url.queryParameter("n")?.startsWith("enhanced_except_") == true,
-                        !request.header("User-Agent").isNullOrBlank(),
-                        request.header("Range") != null,
-                        request.url.host != chain.call().request().url.host,
-                        chain.connection()?.route()?.proxy?.type()?.name ?: "UNKNOWN",
-                    )
-                }
-                response
-            }.build()
-    }
 
     private var currentQueue: Queue = EmptyQueue
     private var recommendationQueue: YouTubeQueue? = null
@@ -3808,7 +3758,6 @@ class MusicService :
         val recoverySnapshot = capturePlaybackRecoverySnapshot()
 
         resolveAudioStream.invalidate(mediaId)
-        resolveAudioStream.markPreferLegacyFallback(mediaId)
         cacheBypassMediaIds.add(mediaId)
         YTPlayerUtils.invalidateCachedStreamUrls(mediaId)
 
@@ -7891,9 +7840,9 @@ class MusicService :
     }
 
     private fun createResolvedUpstreamDataSourceFactory(): DataSource.Factory {
-        val httpFactory = OkHttpDataSource.Factory(mediaOkHttpClient)
+        val httpFactory = OkHttpDataSource.Factory(playbackHttp.client)
         val chunkedFactory = DataSource.Factory {
-            ChunkedDataSource(httpFactory.createDataSource(), CHUNK_LENGTH)
+            ChunkedDataSource(httpFactory.createDataSource(), PLAYBACK_STREAM_CHUNK_BYTES)
         }
         val mediaFactory = DefaultDataSource.Factory(this, chunkedFactory)
         return ResolvingDataSource.Factory(mediaFactory, ::resolvePlaybackDataSpec)
@@ -8032,6 +7981,16 @@ class MusicService :
                             throwable.message,
                             throwable,
                             PlaybackException.ERROR_CODE_IO_UNSPECIFIED,
+                        )
+                    }
+                    throwable is StreamProbeException -> {
+                        if (pinnedFormatId != null && throwable.statusCode in RETRYABLE_STREAM_RESPONSE_CODES) {
+                            throw Cache.CacheException("Could not reopen cached audio", throwable)
+                        }
+                        throw DataSourceException(
+                            throwable.message,
+                            throwable,
+                            PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS,
                         )
                     }
 
@@ -9063,7 +9022,6 @@ class MusicService :
         private const val TOGETHER_HOST_INACTIVITY_TIMEOUT_MS = 10 * 60 * 1000L
         const val ERROR_CODE_NO_STREAM = 1000001
         private const val PLAYBACK_FORMAT_ID_METADATA_KEY = "archivetune_playback_format_id"
-        const val CHUNK_LENGTH = 8 * 1024 * 1024L
         val RETRYABLE_STREAM_RESPONSE_CODES = setOf(403, 404, 410, 416)
         const val PERSISTENT_QUEUE_FILE = "persistent_queue.data"
         const val PERSISTENT_AUTOMIX_FILE = "persistent_automix.data"

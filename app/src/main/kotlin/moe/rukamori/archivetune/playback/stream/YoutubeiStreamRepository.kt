@@ -40,7 +40,7 @@ class YoutubeiStreamRepository
                 diagnostics = { message -> Timber.tag("YoutubeiResolver").d(message) },
             ) {
                 YoutubeiNetworkConfiguration(
-                    proxy = YouTube.proxy,
+                    proxy = YouTube.streamProxy,
                     proxyUsername = YouTube.proxyUsername,
                     proxyPassword = YouTube.proxyPassword,
                     dns = YouTube.dns,

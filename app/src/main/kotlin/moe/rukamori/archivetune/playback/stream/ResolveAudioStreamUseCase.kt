@@ -22,6 +22,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.guava.future
+import moe.rukamori.archivetune.constants.AudioQuality
 import moe.rukamori.archivetune.constants.PlayerStreamClient
 import moe.rukamori.archivetune.utils.StreamClientUtils
 import moe.rukamori.archivetune.utils.YTPlayerUtils
@@ -42,6 +43,7 @@ class ResolveAudioStreamUseCase
         @ApplicationContext private val context: Context,
         private val youtubeiRepository: YoutubeiStreamRepository,
         private val moduleAudio: moe.rukamori.archivetune.modules.ResolveModuleAudioUseCase,
+        private val playbackHttp: PlaybackStreamHttp,
     ) {
         private data class CacheKey(
             val mediaId: String,
@@ -344,31 +346,51 @@ class ResolveAudioStreamUseCase
             request: AudioStreamRequest,
             priority: StreamResolutionPriority,
         ): ResolvedAudioStream {
-            if (request.mediaId in legacyFallbackMediaIds) {
-                return resolveViaLegacyClients(request)
+            val recovering = request.mediaId in legacyFallbackMediaIds
+            val fastStart = priority == StreamResolutionPriority.FOREGROUND && !recovering
+            val legacy: suspend () -> ResolvedAudioStream = { resolveVerifiedLegacyStream(request, fastStart) }
+            val youtubei: suspend () -> ResolvedAudioStream = {
+                val authState = YTPlayerUtils.ensureYoutubeiPoTokensForPlayback(request.mediaId, request.authState)
+                youtubeiRepository.resolve(request.copy(authState = authState), priority).also { verify(it, fastStart) }
             }
-            return try {
-                resolveViaLegacyClients(request)
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (loginConfirmation: YTPlayerUtils.LoginRequiredForPlaybackException) {
-                throw loginConfirmation
-            } catch (failure: Throwable) {
-                Timber.tag(TAG).w(
-                    failure,
-                    "YTPlayerUtils fast path failed for %s; falling back to youtubeiRepository",
-                    request.mediaId,
-                )
-                val resolvedAuthState =
-                    YTPlayerUtils.ensureYoutubeiPoTokensForPlayback(
-                        videoId = request.mediaId,
-                        authState = request.authState,
+            // The legacy resolver supports explicit AAC/Atmos selection; Youtubei only has bitrate tiers.
+            val legacyFirst = recovering ||
+                request.quality == AudioQuality.AAC || request.quality == AudioQuality.DOLBY_ATMOS
+            return firstPlayableStream(
+                primary = if (legacyFirst) legacy else youtubei,
+                fallback = if (legacyFirst) youtubei else legacy,
+                isTerminal = { it is YTPlayerUtils.LoginRequiredForPlaybackException },
+            )
+        }
+
+        private suspend fun resolveVerifiedLegacyStream(request: AudioStreamRequest, fastStart: Boolean): ResolvedAudioStream {
+            val stream = resolveViaLegacyClients(request)
+            try {
+                verify(stream, fastStart)
+                return stream
+            } catch (failure: StreamProbeException) {
+                if (failure.statusCode !in setOf(403, 404, 410)) throw failure
+                val profile = StreamClientUtils.resolveRequestProfile(stream.url)
+                YTPlayerUtils.invalidateCachedStreamUrls(request.mediaId)
+                if (!YTPlayerUtils.isExpiredOrNearExpiredStreamUrl(stream.url)) {
+                    YTPlayerUtils.markStreamClientFailed(
+                        request.mediaId, profile.clientKey, failure.statusCode, stream.authFingerprint,
                     )
-                youtubeiRepository.resolve(
-                    request = request.copy(authState = resolvedAuthState),
-                    priority = priority,
-                )
+                }
+                return resolveViaLegacyClients(request).also { verify(it, fastStart) }
             }
+        }
+
+        private suspend fun verify(stream: ResolvedAudioStream, fastStart: Boolean) {
+            val startedAt = SystemClock.elapsedRealtime()
+            val probe = playbackHttp.probe
+            val verified = if (fastStart) {
+                probe.verifyWithin(stream.url, stream.requestHeaders, stream.contentLength, budgetMs = 600)
+            } else {
+                probe.verify(stream.url, stream.requestHeaders, stream.contentLength)
+                true
+            }
+            Timber.tag(TAG).d("Stream probe verified=%s elapsedMs=%d", verified, SystemClock.elapsedRealtime() - startedAt)
         }
 
         private suspend fun resolveViaLegacyClients(request: AudioStreamRequest): ResolvedAudioStream {

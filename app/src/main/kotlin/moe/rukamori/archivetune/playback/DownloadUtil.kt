@@ -57,10 +57,10 @@ import moe.rukamori.archivetune.downloads.DownloadedArtworkRepository
 import moe.rukamori.archivetune.innertube.YouTube
 import moe.rukamori.archivetune.models.toMediaMetadata
 import moe.rukamori.archivetune.playback.stream.AudioStreamRequest
+import moe.rukamori.archivetune.playback.stream.PlaybackStreamHttp
 import moe.rukamori.archivetune.playback.stream.ResolveAudioStreamUseCase
 import moe.rukamori.archivetune.playback.stream.ResolvedAudioStream
 import moe.rukamori.archivetune.playback.stream.StreamPurpose
-import moe.rukamori.archivetune.utils.StreamClientUtils
 import moe.rukamori.archivetune.utils.YTPlayerUtils
 import moe.rukamori.archivetune.utils.enumPreference
 import moe.rukamori.archivetune.utils.isLowDataModeActive
@@ -87,6 +87,7 @@ class DownloadUtil
         @PlayerCache val playerCache: Cache,
         private val downloadedArtworkRepository: DownloadedArtworkRepository,
         private val resolveAudioStream: ResolveAudioStreamUseCase,
+        private val playbackHttp: PlaybackStreamHttp,
         private val moduleAudio: moe.rukamori.archivetune.modules.ResolveModuleAudioUseCase,
         private val moduleBindings: moe.rukamori.archivetune.modules.ModuleDownloadRepository,
         private val moduleStorage: moe.rukamori.archivetune.modules.ModuleMediaStorage,
@@ -103,13 +104,8 @@ class DownloadUtil
         private var downloadPreloadJob: Job? = null
 
         private val mediaOkHttpClient: OkHttpClient by lazy {
-            OkHttpClient
-                .Builder()
-                .proxy(YouTube.streamOkHttpProxy)
-                .followRedirects(true)
-                .followSslRedirects(true)
-                .retryOnConnectionFailure(true)
-                .connectTimeout(30, TimeUnit.SECONDS)
+            playbackHttp.client
+                .newBuilder()
                 .readTimeout(DOWNLOAD_READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
                 .dispatcher(
                     okhttp3.Dispatcher().apply {
@@ -122,31 +118,7 @@ class DownloadUtil
                         DOWNLOAD_CONNECTION_KEEP_ALIVE_MINUTES,
                         TimeUnit.MINUTES,
                     ),
-                ).addInterceptor { chain ->
-                    val request = chain.request()
-                    val host = request.url.host
-                    val isYouTubeMediaHost =
-                        host.endsWith("googlevideo.com") ||
-                            host.endsWith("googleusercontent.com") ||
-                            host.endsWith("youtube.com") ||
-                            host.endsWith("youtube-nocookie.com") ||
-                            host.endsWith("ytimg.com")
-
-                    if (!isYouTubeMediaHost) return@addInterceptor chain.proceed(request)
-
-                    val requestProfile = StreamClientUtils.resolveRequestProfile(request.url)
-                    val requestBuilder = request.newBuilder()
-                    if (request.header("User-Agent") == null) {
-                        requestBuilder.header("User-Agent", requestProfile.userAgent)
-                    }
-                    if (request.header("Origin") == null && requestProfile.origin != null) {
-                        requestBuilder.header("Origin", requestProfile.origin)
-                    }
-                    if (request.header("Referer") == null && requestProfile.referer != null) {
-                        requestBuilder.header("Referer", requestProfile.referer)
-                    }
-                    chain.proceed(requestBuilder.build())
-                }.build()
+                ).build()
         }
 
         val downloads = MutableStateFlow<Map<String, Download>>(emptyMap())
