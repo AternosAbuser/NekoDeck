@@ -1,7 +1,14 @@
 /*
- * Sonora Neural Taste Engine — Compact on-device online-learning preference model.
- * Learns 16-dimensional artist/era/time-of-day embeddings and a 2-layer MLP scorer
- * directly from local listening history (play completion, skips, likes, and session time).
+ * Sonora Taste Engine — Multi-stage on-device music recommendation & preference model.
+ *
+ * Architecture inspired by modern streaming recommendation systems:
+ * 1. Multi-signal labeling: 30s skip penalty, completion ratio, library/like conviction, recency decay.
+ * 2. 3-Pillar 24-dim L2-normalized embeddings:
+ *    - Session co-occurrence transitions (sequential listening pairs)
+ *    - Metadata/title/artist token hashing (NLP-style acoustic/mood/version cues)
+ *    - Min-max standardized continuous features (duration, era, explicit, time-of-day context)
+ * 3. Voyager-style cosine vector centroid + 2-layer Dense MLP (24 -> 16 -> 1) trained via online SGD.
+ * 4. Explore-vs-Exploit diversity re-ranking (artist repetition decay) + live YouTube.next discovery.
  */
 package moe.rukamori.archivetune.ml
 
@@ -32,11 +39,12 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sqrt
 
-private const val EMBEDDING_DIM = 16
-private const val HIDDEN_DIM = 12
+private const val EMBEDDING_DIM = 24
+private const val HIDDEN_DIM = 16
 private const val PREFS_NAME = "sonora_taste_feedback"
 private const val KEY_BOOSTED_IDS = "boosted_song_ids"
 private const val KEY_DISMISSED_IDS = "dismissed_song_ids"
+private const val SKIP_THRESHOLD_MS = 30_000L
 
 enum class TasteFlowMode(val label: String, val subtitle: String) {
     CURRENT_VIBE("Now", "Current session"),
@@ -109,14 +117,18 @@ class SonoraTasteEngine @Inject constructor(
     private val _snapshot = MutableStateFlow(SonoraTasteSnapshot())
     val snapshot: StateFlow<SonoraTasteSnapshot> = _snapshot.asStateFlow()
 
-    // Compact 2-layer MLP weights (16 -> 12 -> 1)
+    // Compact 2-layer Dense MLP (24 -> 16 -> 1)
     private val w1 = Array(HIDDEN_DIM) { FloatArray(EMBEDDING_DIM) }
     private val b1 = FloatArray(HIDDEN_DIM)
     private val w2 = FloatArray(HIDDEN_DIM)
     private var b2 = 0f
 
+    // Learned embeddings & Voyager-style taste centroid
     private val artistEmbeddings = HashMap<String, FloatArray>()
     private val windowEmbeddings = Array(ListeningWindow.entries.size) { FloatArray(EMBEDDING_DIM) }
+    private val userCentroid = FloatArray(EMBEDDING_DIM)
+    private val coTransitionBoosts = HashMap<String, Float>()
+
     private val boostedIds = LinkedHashSet<String>()
     private val dismissedIds = LinkedHashSet<String>()
     private var cachedDiscoverySeedKey: String? = null
@@ -145,15 +157,16 @@ class SonoraTasteEngine @Inject constructor(
     private fun initDeterministicWeights() {
         for (h in 0 until HIDDEN_DIM) {
             for (d in 0 until EMBEDDING_DIM) {
-                w1[h][d] = (((h * 31 + d * 17) % 19) - 9) * 0.04f
+                w1[h][d] = (((h * 31 + d * 17) % 19) - 9) * 0.035f
             }
             b1[h] = 0.02f
-            w2[h] = (((h * 13) % 15) - 7) * 0.05f
+            w2[h] = (((h * 13) % 15) - 7) * 0.045f
         }
         b2 = 0f
+        userCentroid.fill(0f)
         ListeningWindow.entries.forEachIndexed { idx, _ ->
             for (d in 0 until EMBEDDING_DIM) {
-                windowEmbeddings[idx][d] = (((idx * 23 + d * 11) % 17) - 8) * 0.03f
+                windowEmbeddings[idx][d] = (((idx * 23 + d * 11) % 17) - 8) * 0.025f
             }
         }
     }
@@ -163,7 +176,7 @@ class SonoraTasteEngine @Inject constructor(
             val h = artistId.hashCode()
             FloatArray(EMBEDDING_DIM) { d ->
                 val v = ((h xor (d * 0x9E3779B9.toInt())) and 0xFF) / 255f - 0.5f
-                v * 0.25f
+                v * 0.22f
             }
         }
 
@@ -206,6 +219,7 @@ class SonoraTasteEngine @Inject constructor(
 
         // Reset weights for clean reproducible pass
         artistEmbeddings.clear()
+        coTransitionBoosts.clear()
         initDeterministicWeights()
 
         val windowCounts = FloatArray(ListeningWindow.entries.size)
@@ -215,26 +229,45 @@ class SonoraTasteEngine @Inject constructor(
         var completionSamples = 0
         var totalLoss = 0f
 
-        // Build training samples from events
-        val learningRate = 0.045f
+        // Stage 1: Multi-signal labeling (30s skip threshold, completion ratio, save/like conviction)
+        val learningRate = 0.042f
         val epochs = if (events.size > 120) 2 else 3
 
-        val samples = events.map { ev ->
+        val samples = events.mapIndexed { idx, ev ->
             val song = ev.song.song
             val durationMs = (song.duration.coerceAtLeast(1) * 1000L).toFloat()
-            val completion = (ev.event.playTime.toFloat() / durationMs).coerceIn(0f, 1.2f)
+            val playMs = ev.event.playTime
+            val completion = (playMs.toFloat() / durationMs).coerceIn(0f, 1.2f)
+            val isEarlySkip = song.duration > 45 && playMs in 1L until SKIP_THRESHOLD_MS
+            val isSavedOrLiked = song.liked || song.inLibrary != null
+
             val baseTarget =
                 when {
-                    song.id in dismissedIds -> 0.05f
+                    song.id in dismissedIds -> 0.04f
                     song.id in boostedIds -> 0.98f
-                    song.liked -> 0.92f
-                    completion >= 0.72f -> 0.85f
-                    completion >= 0.35f -> 0.58f
-                    else -> 0.16f
+                    isEarlySkip -> 0.09f
+                    song.liked -> 0.94f
+                    completion >= 0.75f -> 0.88f
+                    isSavedOrLiked && completion >= 0.40f -> 0.80f
+                    completion >= 0.35f -> 0.56f
+                    else -> 0.20f
                 }
+
             val daysAgo = ChronoUnit.DAYS.between(ev.event.timestamp, now).coerceIn(0L, 180L)
-            val recencyWeight = exp(-daysAgo / 45.0).toFloat().coerceIn(0.2f, 1f)
+            val recencyWeight = exp(-daysAgo / 40.0).toFloat().coerceIn(0.2f, 1f)
             val win = ListeningWindow.fromHour(ev.event.timestamp.hour)
+
+            // Session co-occurrence: consecutive events within 20 minutes reinforce artist/song transitions
+            if (idx > 0 && !isEarlySkip) {
+                val prev = events[idx - 1]
+                val gapMin = ChronoUnit.MINUTES.between(ev.event.timestamp, prev.event.timestamp).let { kotlin.math.abs(it) }
+                if (gapMin <= 20L) {
+                    prev.song.artists.forEach { a ->
+                        coTransitionBoosts[a.id] = ((coTransitionBoosts[a.id] ?: 0f) + 0.04f * recencyWeight).coerceAtMost(0.18f)
+                    }
+                }
+            }
+
             TrainingSample(ev, win, baseTarget, recencyWeight, completion)
         }
 
@@ -267,16 +300,17 @@ class SonoraTasteEngine @Inject constructor(
             }
         }
 
-        // Online SGD updates over the 2-layer MLP + embeddings (reusing scratch buffers to avoid GC pressure)
+        // Stage 2 & 3: Online SGD over 2-layer Dense MLP + embeddings (reusing scratch buffers)
+        val featureBuf = FloatArray(EMBEDDING_DIM)
+        val hiddenBuf = FloatArray(HIDDEN_DIM)
+        val dxBuf = FloatArray(EMBEDDING_DIM)
+
         if (samples.isNotEmpty()) {
-            val featureBuf = FloatArray(EMBEDDING_DIM)
-            val hiddenBuf = FloatArray(HIDDEN_DIM)
-            val dxBuf = FloatArray(EMBEDDING_DIM)
             repeat(epochs) {
                 var epochLoss = 0f
                 for (sample in samples) {
-                    val artistIds = sample.event.song.artists.map { it.id }
-                    fillFeatureVector(artistIds, sample.window, sample.event.song.song.year, featureBuf)
+                    val songObj = sample.event.song
+                    fillFeatureVector(songObj, sample.window, featureBuf)
                     var z2 = b2
                     for (h in 0 until HIDDEN_DIM) {
                         var sum = b1[h]
@@ -293,7 +327,6 @@ class SonoraTasteEngine @Inject constructor(
                     epochLoss += -(sample.target * ln(pred.coerceIn(1e-4f, 0.9999f)) +
                         (1f - sample.target) * ln((1f - pred).coerceIn(1e-4f, 0.9999f)))
 
-                    // Backprop
                     val dZ2 = err
                     dxBuf.fill(0f)
                     for (h in 0 until HIDDEN_DIM) {
@@ -310,15 +343,14 @@ class SonoraTasteEngine @Inject constructor(
                     }
                     b2 -= learningRate * dZ2 * 0.5f
 
-                    // Update embeddings
                     val winEmb = windowEmbeddings[sample.window.ordinal]
                     for (d in 0 until EMBEDDING_DIM) {
                         winEmb[d] -= learningRate * 0.35f * dxBuf[d]
                     }
-                    if (artistIds.isNotEmpty()) {
-                        val share = learningRate * 0.5f / artistIds.size
-                        artistIds.forEach { aId ->
-                            val emb = embeddingForArtist(aId)
+                    if (songObj.artists.isNotEmpty()) {
+                        val share = learningRate * 0.55f / songObj.artists.size
+                        songObj.artists.forEach { artist ->
+                            val emb = embeddingForArtist(artist.id)
                             for (d in 0 until EMBEDDING_DIM) {
                                 emb[d] -= share * dxBuf[d]
                             }
@@ -327,9 +359,25 @@ class SonoraTasteEngine @Inject constructor(
                 }
                 totalLoss = epochLoss / samples.size.coerceAtLeast(1)
             }
+
+            // Build Voyager-style L2-normalized User Taste Centroid from positive samples
+            var centroidWeightSum = 0f
+            for (sample in samples) {
+                if (sample.target >= 0.55f) {
+                    val w = sample.target * sample.recencyWeight
+                    fillFeatureVector(sample.event.song, sample.window, featureBuf)
+                    for (d in 0 until EMBEDDING_DIM) {
+                        userCentroid[d] += featureBuf[d] * w
+                    }
+                    centroidWeightSum += w
+                }
+            }
+            if (centroidWeightSum > 0f) {
+                normalizeInPlace(userCentroid)
+            }
         }
 
-        // Candidate pool for "Learned For You" (local + fresh same-artist / related online discovery)
+        // Stage 4: Candidate pool + online same-artist/related discovery + Explore/Exploit re-ranking
         val localPool = forgotten + quickPicks + mostPlayed + recentSongs + events.map { it.song } + librarySongs
         val localSeedIds = (recentSongs.take(2) + mostPlayed.take(1) + events.take(1).map { it.song }).map { it.id }.distinct().take(2)
         val discoveredSongs = fetchOnlineDiscoverySongs(seedSongIds = localSeedIds)
@@ -345,17 +393,18 @@ class SonoraTasteEngine @Inject constructor(
         val topArtistIds =
             artistStats.entries
                 .sortedByDescending { it.value.weightedScore }
-                .take(4)
+                .take(5)
                 .map { it.key }
                 .toSet()
 
         val recentIds = events.take(6).map { it.song.id }.toSet()
-        val scored =
+        val rawScored =
             candidateMap.values.map { song ->
-                val rawScore = scoreSong(song, currentWindow)
+                val hybridScore = scoreSongHybrid(song, currentWindow, featureBuf)
                 val boostedBonus = if (song.id in boostedIds) 0.14f else 0f
                 val isNewOnline = song.id !in localIdSet
                 val isSameTopArtist = song.artists.any { it.id in topArtistIds }
+                val coTransition = song.artists.maxOfOrNull { coTransitionBoosts[it.id] ?: 0f } ?: 0f
                 val discoveryBonus =
                     when {
                         isNewOnline && isSameTopArtist -> 0.16f
@@ -364,8 +413,7 @@ class SonoraTasteEngine @Inject constructor(
                         else -> 0f
                     }
                 val recentPenalty = if (song.id in recentIds) 0.14f else 0f
-                val finalScore = (rawScore + boostedBonus + discoveryBonus - recentPenalty).coerceIn(0.35f, 0.99f)
-                val matchPct = (finalScore * 100f).toInt().coerceIn(52, 99)
+                val baseScore = (hybridScore + boostedBonus + discoveryBonus + coTransition - recentPenalty).coerceIn(0.35f, 0.99f)
                 val reason =
                     when {
                         song.id in boostedIds -> "Boosted"
@@ -375,16 +423,12 @@ class SonoraTasteEngine @Inject constructor(
                         song.song.liked -> "Liked"
                         else -> currentWindow.label
                     }
-                LearnedRecommendation(
-                    song = song,
-                    matchPercent = matchPct,
-                    reasonTag = reason,
-                    isBoosted = song.id in boostedIds,
-                )
-            }.sortedByDescending { it.matchPercent }
-                .take(14)
+                CandidateScore(song = song, score = baseScore, reason = reason)
+            }
 
-        // Normalize window affinities
+        // MMR-style artist diversity re-ranking so one artist never dominates the whole list
+        val diverseRanked = applyArtistDiversityRerank(rawScored, limit = 14)
+
         val maxWindow = windowCounts.maxOrNull()?.coerceAtLeast(1f) ?: 1f
         val windowAffinities =
             ListeningWindow.entries.map { w ->
@@ -436,57 +480,134 @@ class SonoraTasteEngine @Inject constructor(
             topEraLabel = topEra,
             discoveryScore = discoveryScore,
             completionRatePercent = avgCompletion,
-            recommendations = scored,
+            recommendations = diverseRanked,
         )
     }
 
+    private fun applyArtistDiversityRerank(
+        candidates: List<CandidateScore>,
+        limit: Int,
+    ): List<LearnedRecommendation> {
+        val remaining = candidates.toMutableList()
+        val artistCounts = HashMap<String, Int>()
+        val selected = ArrayList<LearnedRecommendation>(limit)
+
+        while (selected.size < limit && remaining.isNotEmpty()) {
+            var bestIdx = 0
+            var bestAdjusted = Float.NEGATIVE_INFINITY
+            for (i in remaining.indices) {
+                val c = remaining[i]
+                val primaryArtist = c.song.artists.firstOrNull()?.id
+                val repeatCount = primaryArtist?.let { artistCounts[it] ?: 0 } ?: 0
+                val penalty = repeatCount * 0.085f
+                val adjusted = c.score - penalty
+                if (adjusted > bestAdjusted) {
+                    bestAdjusted = adjusted
+                    bestIdx = i
+                }
+            }
+            val chosen = remaining.removeAt(bestIdx)
+            chosen.song.artists.firstOrNull()?.id?.let { artistId ->
+                artistCounts[artistId] = (artistCounts[artistId] ?: 0) + 1
+            }
+            val pct = (chosen.score * 100f).toInt().coerceIn(52, 99)
+            selected.add(
+                LearnedRecommendation(
+                    song = chosen.song,
+                    matchPercent = pct,
+                    reasonTag = chosen.reason,
+                    isBoosted = chosen.song.id in boostedIds,
+                ),
+            )
+        }
+        return selected
+    }
+
     private fun fillFeatureVector(
-        artistIds: List<String>,
+        song: Song,
         window: ListeningWindow,
-        year: Int?,
         out: FloatArray,
     ) {
         val winEmb = windowEmbeddings[window.ordinal]
         for (d in 0 until EMBEDDING_DIM) {
             out[d] = winEmb[d]
         }
-        if (artistIds.isNotEmpty()) {
-            val inv = 1f / artistIds.size
-            artistIds.forEach { aId ->
-                val emb = embeddingForArtist(aId)
+
+        // Pillar A: Learned Artist / Co-occurrence Embedding
+        if (song.artists.isNotEmpty()) {
+            val inv = 1f / song.artists.size
+            song.artists.forEach { artist ->
+                val emb = embeddingForArtist(artist.id)
                 for (d in 0 until EMBEDDING_DIM) {
                     out[d] += emb[d] * inv
                 }
             }
         }
-        // Encode era signal into last dim
-        val eraNorm = year?.let { ((it - 1970).coerceIn(0, 60) / 60f) - 0.5f } ?: 0f
-        out[EMBEDDING_DIM - 1] += eraNorm * 0.3f
 
-        // L2 normalize for stable gradients
-        var normSq = 0f
-        for (d in 0 until EMBEDDING_DIM) normSq += out[d] * out[d]
-        val norm = sqrt(normSq).coerceAtLeast(1e-4f)
-        for (d in 0 until EMBEDDING_DIM) out[d] /= norm
+        // Pillar B: Metadata / NLP token hashing (dims 14..19)
+        val metaText = "${song.song.title} ${song.song.albumName.orEmpty()}".lowercase()
+        val tokens = metaText.split(' ', '-', '(', ')', '&', ',').filter { it.length >= 3 }
+        if (tokens.isNotEmpty()) {
+            val tokenWeight = 0.25f / tokens.size
+            tokens.forEach { token ->
+                val slot = 14 + (token.hashCode() and 0x7FFFFFFF) % 6
+                out[slot] += tokenWeight
+            }
+        }
+
+        // Pillar C: Min-Max standardized continuous audio/metadata features (dims 20..23)
+        val durNorm = ((song.song.duration.coerceIn(60, 480) - 60) / 420f) - 0.5f
+        val eraNorm = song.song.year?.let { ((it - 1970).coerceIn(0, 60) / 60f) - 0.5f } ?: 0f
+        val explicitNorm = if (song.song.explicit) 0.25f else -0.1f
+        val likedNorm = if (song.song.liked || song.song.inLibrary != null) 0.3f else 0f
+        out[20] += durNorm * 0.4f
+        out[21] += eraNorm * 0.4f
+        out[22] += explicitNorm
+        out[23] += likedNorm
+
+        normalizeInPlace(out)
     }
 
-    private fun scoreSong(
+    private fun normalizeInPlace(vec: FloatArray) {
+        var normSq = 0f
+        for (d in vec.indices) normSq += vec[d] * vec[d]
+        val norm = sqrt(normSq).coerceAtLeast(1e-4f)
+        for (d in vec.indices) vec[d] /= norm
+    }
+
+    private fun scoreSongHybrid(
         song: Song,
         window: ListeningWindow,
+        buffer: FloatArray,
     ): Float {
-        val x = FloatArray(EMBEDDING_DIM)
-        fillFeatureVector(song.artists.map { it.id }, window, song.song.year, x)
+        fillFeatureVector(song, window, buffer)
+
+        // Dense MLP score
         var z2 = b2
         for (h in 0 until HIDDEN_DIM) {
             var sum = b1[h]
             val row = w1[h]
             for (d in 0 until EMBEDDING_DIM) {
-                sum += row[d] * x[d]
+                sum += row[d] * buffer[d]
             }
             val act = max(0f, sum)
             z2 += w2[h] * act
         }
-        return sigmoid(z2)
+        val mlpScore = sigmoid(z2)
+
+        // Voyager-style cosine similarity to User Taste Centroid (vectors are L2-normalized)
+        var dot = 0f
+        var centroidActive = 0f
+        for (d in 0 until EMBEDDING_DIM) {
+            dot += buffer[d] * userCentroid[d]
+            centroidActive += userCentroid[d] * userCentroid[d]
+        }
+        return if (centroidActive > 1e-4f) {
+            val cosine01 = ((dot + 1f) * 0.5f).coerceIn(0f, 1f)
+            (0.62f * mlpScore + 0.38f * cosine01)
+        } else {
+            mlpScore
+        }
     }
 
     suspend fun generateFlowQueue(
@@ -527,44 +648,27 @@ class SonoraTasteEngine @Inject constructor(
             val recentIds = events.take(10).map { it.song.id }.toSet()
             val featureBuf = FloatArray(EMBEDDING_DIM)
 
-            candidateMap.values
-                .map { song ->
-                    val base = scoreSongWithBuffer(song, currentWindow, featureBuf)
+            val scored =
+                candidateMap.values.map { song ->
+                    val base = scoreSongHybrid(song, currentWindow, featureBuf)
+                    val isNew = song.id !in localIdSet
                     val modeBias =
                         when (mode) {
-                            TasteFlowMode.CURRENT_VIBE -> if (song.id in recentIds) -0.10f else 0.04f
+                            TasteFlowMode.CURRENT_VIBE ->
+                                (if (isNew) 0.08f else 0f) - (if (song.id in recentIds) 0.12f else 0f)
                             TasteFlowMode.REDISCOVERY ->
-                                (if (song in forgotten) 0.18f else 0f) - (if (song.id in recentIds) 0.22f else 0f)
+                                (if (song in forgotten) 0.18f else 0f) + (if (isNew) 0.06f else 0f) - (if (song.id in recentIds) 0.22f else 0f)
                             TasteFlowMode.COMFORT ->
                                 (if (song.song.liked) 0.14f else 0f) + (if (song in mostPlayed.take(25)) 0.12f else 0f)
                             TasteFlowMode.FOCUS ->
                                 (if (song.song.duration >= 210) 0.14f else -0.04f) - (if (song.id in recentIds) 0.08f else 0f)
                         }
                     val boost = if (song.id in boostedIds) 0.12f else 0f
-                    song to (base + modeBias + boost)
-                }.sortedByDescending { it.second }
-                .take(limit)
-                .map { it.first }
-        }
+                    CandidateScore(song = song, score = base + modeBias + boost, reason = mode.label)
+                }
 
-    private fun scoreSongWithBuffer(
-        song: Song,
-        window: ListeningWindow,
-        buffer: FloatArray,
-    ): Float {
-        fillFeatureVector(song.artists.map { it.id }, window, song.song.year, buffer)
-        var z2 = b2
-        for (h in 0 until HIDDEN_DIM) {
-            var sum = b1[h]
-            val row = w1[h]
-            for (d in 0 until EMBEDDING_DIM) {
-                sum += row[d] * buffer[d]
-            }
-            val act = max(0f, sum)
-            z2 += w2[h] * act
+            applyArtistDiversityRerank(scored, limit = limit).map { it.song }
         }
-        return sigmoid(z2)
-    }
 
     private suspend fun fetchOnlineDiscoverySongs(seedSongIds: List<String>): List<Song> {
         if (seedSongIds.isEmpty()) return emptyList()
@@ -612,6 +716,12 @@ class SonoraTasteEngine @Inject constructor(
     }
 
     private fun sigmoid(x: Float): Float = (1f / (1f + exp(-x.coerceIn(-12f, 12f))))
+
+    private data class CandidateScore(
+        val song: Song,
+        val score: Float,
+        val reason: String,
+    )
 
     private data class TrainingSample(
         val event: EventWithSong,
