@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.LruCache
 import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -356,8 +357,12 @@ fun BottomSheetPlayer(
     )
     val playerUsesFixedBackground =
         playerDesignStyle == PlayerDesignStyle.V8 || playerDesignStyle == PlayerDesignStyle.V9 || playerDesignStyle == PlayerDesignStyle.V10
-    val playerBackground =
-        if (playerUsesFixedBackground) PlayerBackgroundStyle.DEFAULT else storedPlayerBackground
+    val reduceMotion = LocalAnimationsDisabled.current
+    val playerBackground = when {
+        playerUsesFixedBackground -> PlayerBackgroundStyle.DEFAULT
+        reduceMotion && storedPlayerBackground == PlayerBackgroundStyle.GLOW_ANIMATED -> PlayerBackgroundStyle.GLOW
+        else -> storedPlayerBackground
+    }
 
     // Custom background preferences (image + effects)
     val (playerCustomImageUri) = rememberPreference(PlayerCustomImageUriKey, "")
@@ -440,10 +445,11 @@ fun BottomSheetPlayer(
             isMusicVideo = mediaMetadata?.isMusicVideo ?: false,
         )
     val sliderStyle by rememberEnumPreference(SliderStyleKey, SliderStyle.Standard)
+    val showExpandedPlayer = state.isExpandedOrExpanding || (!state.isCollapsed && !state.isDismissed)
     val canvasState by canvasViewModel.state.collectAsStateWithLifecycle()
-    val canvasRequest = remember(mediaMetadata, playerDesignStyle, aodModeEnabled) {
+    val canvasRequest = remember(mediaMetadata, playerDesignStyle, aodModeEnabled, showExpandedPlayer, reduceMotion) {
         mediaMetadata?.takeIf {
-            !aodModeEnabled &&
+            showExpandedPlayer && !reduceMotion && !aodModeEnabled &&
                 playerDesignStyle != PlayerDesignStyle.V5 &&
                 playerDesignStyle != PlayerDesignStyle.V7
         }?.let { metadata ->
@@ -500,14 +506,13 @@ fun BottomSheetPlayer(
     var v10ArtworkSeeds by remember {
         mutableStateOf<Pair<Color, Color>?>(null)
     }
-    val v10ArtworkSeedsCache = remember { mutableMapOf<String, Pair<Color, Color>>() }
+
 
     // Previous background states for smooth transitions
     var previousThumbnailUrl by remember { mutableStateOf<String?>(null) }
     var previousGradientColors by remember { mutableStateOf<List<Color>>(emptyList()) }
 
-    // Cache for gradient colors to prevent re-extraction for same songs
-    val gradientColorsCache = remember { mutableMapOf<String, List<Color>>() }
+    val artworkPaletteCache = remember { LruCache<Pair<String, Int>, PlayerArtworkPalette>(24) }
 
     // Default gradient colors for fallback
     val defaultGradientColors = listOf(MaterialTheme.colorScheme.surface, MaterialTheme.colorScheme.surfaceVariant)
@@ -522,29 +527,27 @@ fun BottomSheetPlayer(
         }
     }
 
-    LaunchedEffect(mediaMetadata?.id, playerSwapState.displayUrl, playerBackground, playerDesignStyle) {
-        if (aodModeEnabled) return@LaunchedEffect
+    LaunchedEffect(playerSwapState.displayUrl, playerBackground, playerDesignStyle, fallbackColor, showExpandedPlayer, aodModeEnabled) {
+        if (!showExpandedPlayer || aodModeEnabled) return@LaunchedEffect
         if (playerDesignStyle == PlayerDesignStyle.V9 || playerDesignStyle == PlayerDesignStyle.V10 ||
             playerBackground == PlayerBackgroundStyle.GRADIENT || playerBackground == PlayerBackgroundStyle.COLORING ||
             playerBackground == PlayerBackgroundStyle.BLUR_GRADIENT ||
             playerBackground == PlayerBackgroundStyle.GLOW ||
             playerBackground == PlayerBackgroundStyle.GLOW_ANIMATED
         ) {
-            val currentMetadata = mediaMetadata
             val displayThumbnail = playerSwapState.displayUrl
-            if (currentMetadata != null && displayThumbnail != null) {
-                // Check cache first
-                val cachedColors = gradientColorsCache[currentMetadata.id]
-                val cachedV10Seeds = v10ArtworkSeedsCache[currentMetadata.id]
-                if (cachedColors != null && cachedV10Seeds != null) {
-                    gradientColors = cachedColors
-                    v10ArtworkSeeds = cachedV10Seeds
+            if (displayThumbnail != null) {
+                val cacheKey = displayThumbnail to fallbackColor
+                val cached = artworkPaletteCache.get(cacheKey)
+                if (cached != null) {
+                    gradientColors = cached.colors
+                    v10ArtworkSeeds = cached.editorialSeeds
                 } else {
                     val request =
                         ImageRequest
                             .Builder(context)
                             .data(displayThumbnail)
-                            .memoryCacheKey(displayThumbnail)
+                            .memoryCacheKey("$displayThumbnail#sonora-palette")
                             .diskCacheKey(displayThumbnail)
                             .diskCachePolicy(CachePolicy.ENABLED)
                             .networkCachePolicy(CachePolicy.ENABLED)
@@ -557,7 +560,10 @@ fun BottomSheetPlayer(
                             withContext(Dispatchers.IO) {
                                 context.imageLoader.execute(request)
                             }
-                        }.getOrNull()
+                        }.getOrElse { error ->
+                            if (error is CancellationException) throw error
+                            null
+                        }
 
                     if (result != null) {
                         val bitmap = result.image?.toBitmap()
@@ -593,12 +599,9 @@ fun BottomSheetPlayer(
                                 null
                             }
 
-                            gradientColorsCache[currentMetadata.id] = extractedColors
+                            artworkPaletteCache.put(cacheKey, PlayerArtworkPalette(extractedColors, seeds))
                             gradientColors = extractedColors
-                            if (seeds != null) {
-                                v10ArtworkSeedsCache[currentMetadata.id] = seeds
-                                v10ArtworkSeeds = seeds
-                            }
+                            v10ArtworkSeeds = seeds
                         } else {
                             gradientColors = defaultGradientColors
                         }
@@ -631,14 +634,14 @@ fun BottomSheetPlayer(
     }
     val dynamicBgColor by animateColorAsState(
         targetValue = targetBgColor,
-        animationSpec = tween(durationMillis = 800),
+        animationSpec = if (reduceMotion) snap() else tween(durationMillis = 800),
         label = "dynamicBgColor"
     )
 
     val targetAccentColor = dominantColor
     val dynamicAccentColor by animateColorAsState(
         targetValue = targetAccentColor,
-        animationSpec = tween(durationMillis = 800),
+        animationSpec = if (reduceMotion) snap() else tween(durationMillis = 800),
         label = "dynamicAccentColor"
     )
 
@@ -661,7 +664,7 @@ fun BottomSheetPlayer(
 
     val dynamicV10FieldColor by animateColorAsState(
         targetValue = targetV10FieldColor,
-        animationSpec = tween(durationMillis = 800),
+        animationSpec = if (reduceMotion) snap() else tween(durationMillis = 800),
         label = "dynamicV10FieldColor"
     )
 
@@ -683,7 +686,7 @@ fun BottomSheetPlayer(
 
     val dynamicV10AccentColor by animateColorAsState(
         targetValue = targetV10AccentColor,
-        animationSpec = tween(durationMillis = 800),
+        animationSpec = if (reduceMotion) snap() else tween(durationMillis = 800),
         label = "dynamicV10AccentColor"
     )
 
@@ -701,7 +704,7 @@ fun BottomSheetPlayer(
     }
     val dynamicTextColor by animateColorAsState(
         targetValue = targetTextColor,
-        animationSpec = tween(durationMillis = 800),
+        animationSpec = if (reduceMotion) snap() else tween(durationMillis = 800),
         label = "dynamicTextColor"
     )
 
@@ -711,7 +714,7 @@ fun BottomSheetPlayer(
     }
     val dynamicIconButtonColor by animateColorAsState(
         targetValue = targetIconButtonColor,
-        animationSpec = tween(durationMillis = 800),
+        animationSpec = if (reduceMotion) snap() else tween(durationMillis = 800),
         label = "dynamicIconButtonColor"
     )
 
@@ -890,9 +893,8 @@ fun BottomSheetPlayer(
     )
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val showPlaybackProgress = state.isExpandedOrExpanding || (!state.isCollapsed && !state.isDismissed)
-    LaunchedEffect(lifecycle, mediaMetadata?.id, playbackState, aodModeEnabled, showPlaybackProgress, isPlaying) {
-        if (!showPlaybackProgress) return@LaunchedEffect
+    LaunchedEffect(lifecycle, mediaMetadata?.id, playbackState, aodModeEnabled, showExpandedPlayer, isPlaying) {
+        if (!showExpandedPlayer) return@LaunchedEffect
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             val startTime = SystemClock.elapsedRealtime()
             if (playbackState == STATE_READY) {
@@ -2025,6 +2027,11 @@ private fun PlayerLyricsTransition(
         }
     }
 }
+
+private data class PlayerArtworkPalette(
+    val colors: List<Color>,
+    val editorialSeeds: Pair<Color, Color>?,
+)
 
 private val LyricsOpenSpring = colorOsOpenSpring<Float>()
 private val LyricsCloseSpring = spring<Float>(dampingRatio = 1f, stiffness = 600f)
