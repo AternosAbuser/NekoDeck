@@ -202,7 +202,7 @@ private fun SpotifyLikedSongsContent(
                 SpotifyLikedSongsScreenState.Empty -> {
                     item(key = "empty", contentType = "empty") {
                         EmptyPlaceholder(
-                            icon = R.drawable.music_note,
+                            icon = R.drawable.ic_neko_mascot,
                             text = stringResource(R.string.spotify_no_tracks),
                         )
                     }

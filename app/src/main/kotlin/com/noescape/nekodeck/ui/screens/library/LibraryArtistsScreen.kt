@@ -501,7 +501,7 @@ fun LibraryArtistsScreen(
                     contentType = "library_empty_state",
                 ) {
                     LibraryEmptyState(
-                        iconRes = R.drawable.artist,
+                        iconRes = R.drawable.ic_neko_mascot,
                         actionLabelRes = R.string.search_yt_music,
                         onAction = openSearch,
                     )

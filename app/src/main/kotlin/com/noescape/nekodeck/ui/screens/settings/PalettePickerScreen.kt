@@ -141,10 +141,10 @@ object ThemePalettes {
         ThemePalette(
             id = "default",
             nameResId = R.string.palette_default,
-            primary = Color(0xFFED5564),
-            secondary = Color(0xFFED5564),
-            tertiary = Color(0xFFED5564),
-            neutral = Color(0xFFED5564),
+            primary = Color(0xFFF4B6C2),
+            secondary = Color(0xFF7A5236),
+            tertiary = Color(0xFF4E9A96),
+            neutral = Color(0xFF3B2A20),
         )
 
     val OceanBlue =

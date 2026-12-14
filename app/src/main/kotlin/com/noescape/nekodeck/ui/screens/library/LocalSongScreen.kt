@@ -26,6 +26,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -649,12 +650,20 @@ private fun LocalSongEmptyState(query: String) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 24.dp),
         ) {
-            Icon(
-                painter = painterResource(if (query.isBlank()) R.drawable.music_note else R.drawable.search),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(28.dp),
-            )
+            if (query.isBlank()) {
+                Image(
+                    painter = painterResource(R.drawable.ic_neko_mascot),
+                    contentDescription = null,
+                    modifier = Modifier.size(44.dp),
+                )
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.search),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(28.dp),
+                )
+            }
             Text(
                 text =
                     if (query.isBlank()) {

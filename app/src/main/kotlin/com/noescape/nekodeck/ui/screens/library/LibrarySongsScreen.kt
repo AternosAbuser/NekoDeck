@@ -418,7 +418,7 @@ fun LibrarySongsScreen(
                 if (filteredSongs.isEmpty()) {
                     item(key = "songs_empty", contentType = "library_empty_state") {
                         LibraryEmptyState(
-                            iconRes = R.drawable.music_note,
+                            iconRes = R.drawable.ic_neko_mascot,
                             actionLabelRes = R.string.search_yt_music,
                             onAction = openSearch,
                         )

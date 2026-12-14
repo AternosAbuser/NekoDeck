@@ -400,7 +400,7 @@ fun OnlineSearchResult(
                 if (allModeSections.isEmpty() && isAllModeLoaded) {
                     item(key = "empty_all", contentType = "empty") {
                         EmptyPlaceholder(
-                            icon = R.drawable.search,
+                            icon = R.drawable.ic_neko_mascot,
                             text = stringResource(R.string.no_results_found),
                         )
                     }
@@ -426,7 +426,7 @@ fun OnlineSearchResult(
                 if (itemsPage?.items?.isEmpty() == true) {
                     item(key = "empty_filtered", contentType = "empty") {
                         EmptyPlaceholder(
-                            icon = R.drawable.search,
+                            icon = R.drawable.ic_neko_mascot,
                             text = stringResource(R.string.no_results_found),
                         )
                     }

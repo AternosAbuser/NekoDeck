@@ -500,7 +500,7 @@ fun SpotifyPlaylistScreen(
             if (!state.isLoading && state.errorMessage == null && filteredTracks.isEmpty()) {
                 item(key = "empty") {
                     EmptyPlaceholder(
-                        icon = R.drawable.music_note,
+                        icon = R.drawable.ic_neko_mascot,
                         text =
                             stringResource(
                                 if (query.text.isBlank()) {

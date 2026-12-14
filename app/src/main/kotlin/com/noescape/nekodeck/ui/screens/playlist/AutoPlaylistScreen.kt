@@ -336,7 +336,7 @@ fun AutoPlaylistScreen(
                     contentType = CONTENT_TYPE_EMPTY,
                 ) {
                     EmptyPlaceholder(
-                        icon = R.drawable.music_note,
+                        icon = R.drawable.ic_neko_mascot,
                         text = stringResource(R.string.playlist_is_empty),
                     )
                 }

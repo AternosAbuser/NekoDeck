@@ -319,7 +319,7 @@ fun LocalSearchScreen(
             if (result.query.isNotEmpty() && result.map.isEmpty()) {
                 item(key = "no_result") {
                     EmptyPlaceholder(
-                        icon = R.drawable.search,
+                        icon = R.drawable.ic_neko_mascot,
                         text = stringResource(R.string.no_results_found),
                     )
                 }

@@ -142,7 +142,20 @@ class AboutAttributionRepository
                                             .takeIf(String::isNotBlank),
                                 )
                             }.filter { library -> library.name.isNotBlank() }
-                    val collection = AboutDependencyLicenseCollection.from(licenses)
+                    val fontLicenses =
+                        listOf(
+                            AboutDependencyLicense(
+                                name = "Fredoka",
+                                version = null,
+                                licenses = "SIL OFL 1.1",
+                            ),
+                            AboutDependencyLicense(
+                                name = "Nunito Sans",
+                                version = null,
+                                licenses = "SIL OFL 1.1",
+                            ),
+                        )
+                    val collection = AboutDependencyLicenseCollection.from(fontLicenses + licenses)
                     if (collection.isEmpty) {
                         Result.failure(IllegalStateException("No dependency licenses found"))
                     } else {

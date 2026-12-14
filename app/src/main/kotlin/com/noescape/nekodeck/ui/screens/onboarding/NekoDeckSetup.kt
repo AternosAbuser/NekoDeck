@@ -12,6 +12,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -109,12 +110,20 @@ internal fun NekoDeckSetup(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Surface(shape = MaterialTheme.shapes.large, color = colors.surface.copy(alpha = 0.72f)) {
-                        Icon(
-                            painter = painterResource(if (page.id == OnboardingPageId.WELCOME) R.drawable.nekodeck_mark else page.iconResId),
-                            contentDescription = null,
-                            modifier = Modifier.padding(14.dp).size(34.dp),
-                            tint = colors.primary,
-                        )
+                        if (page.id == OnboardingPageId.WELCOME) {
+                            Image(
+                                painter = painterResource(R.drawable.ic_neko_mascot),
+                                contentDescription = null,
+                                modifier = Modifier.padding(12.dp).size(40.dp),
+                            )
+                        } else {
+                            Icon(
+                                painter = painterResource(page.iconResId),
+                                contentDescription = null,
+                                modifier = Modifier.padding(14.dp).size(34.dp),
+                                tint = colors.primary,
+                            )
+                        }
                     }
                     Text(
                         text = stringResource(when (page.id) {

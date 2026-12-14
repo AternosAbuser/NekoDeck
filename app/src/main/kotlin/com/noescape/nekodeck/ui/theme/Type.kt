@@ -11,15 +11,20 @@ import androidx.compose.material3.Typography
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.noescape.nekodeck.R
 
-private fun buildTypography(fontFamily: FontFamily) =
+private fun buildTypography(
+    fontFamily: FontFamily,
+    displayFontFamily: FontFamily = fontFamily,
+) =
     Typography(
         displayLarge =
             TextStyle(
-                fontFamily = fontFamily,
+                fontFamily = displayFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 54.sp,
                 lineHeight = 60.sp,
@@ -27,7 +32,7 @@ private fun buildTypography(fontFamily: FontFamily) =
             ),
         displayMedium =
             TextStyle(
-                fontFamily = fontFamily,
+                fontFamily = displayFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 42.sp,
                 lineHeight = 48.sp,
@@ -35,7 +40,7 @@ private fun buildTypography(fontFamily: FontFamily) =
             ),
         displaySmall =
             TextStyle(
-                fontFamily = fontFamily,
+                fontFamily = displayFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 34.sp,
                 lineHeight = 40.sp,
@@ -43,7 +48,7 @@ private fun buildTypography(fontFamily: FontFamily) =
             ),
         headlineLarge =
             TextStyle(
-                fontFamily = fontFamily,
+                fontFamily = displayFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 30.sp,
                 lineHeight = 36.sp,
@@ -51,7 +56,7 @@ private fun buildTypography(fontFamily: FontFamily) =
             ),
         headlineMedium =
             TextStyle(
-                fontFamily = fontFamily,
+                fontFamily = displayFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 26.sp,
                 lineHeight = 32.sp,
@@ -59,7 +64,7 @@ private fun buildTypography(fontFamily: FontFamily) =
             ),
         headlineSmall =
             TextStyle(
-                fontFamily = fontFamily,
+                fontFamily = displayFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 22.sp,
                 lineHeight = 28.sp,
@@ -67,7 +72,7 @@ private fun buildTypography(fontFamily: FontFamily) =
             ),
         titleLarge =
             TextStyle(
-                fontFamily = fontFamily,
+                fontFamily = displayFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 20.sp,
                 lineHeight = 26.sp,
@@ -75,7 +80,7 @@ private fun buildTypography(fontFamily: FontFamily) =
             ),
         titleMedium =
             TextStyle(
-                fontFamily = fontFamily,
+                fontFamily = displayFontFamily,
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 16.sp,
                 lineHeight = 22.sp,
@@ -83,7 +88,7 @@ private fun buildTypography(fontFamily: FontFamily) =
             ),
         titleSmall =
             TextStyle(
-                fontFamily = fontFamily,
+                fontFamily = displayFontFamily,
                 fontWeight = FontWeight.Medium,
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
@@ -139,9 +144,84 @@ private fun buildTypography(fontFamily: FontFamily) =
             ),
     )
 
-val AppFontFamily = FontFamily(Font(R.font.poppins))
+val AppFontFamily =
+    FontFamily(
+        Font(
+            resId = R.font.nunito_sans,
+            weight = FontWeight.Normal,
+            style = FontStyle.Normal,
+            variationSettings = FontVariation.Settings(FontVariation.weight(400)),
+        ),
+        Font(
+            resId = R.font.nunito_sans,
+            weight = FontWeight.Medium,
+            style = FontStyle.Normal,
+            variationSettings = FontVariation.Settings(FontVariation.weight(500)),
+        ),
+        Font(
+            resId = R.font.nunito_sans,
+            weight = FontWeight.SemiBold,
+            style = FontStyle.Normal,
+            variationSettings = FontVariation.Settings(FontVariation.weight(600)),
+        ),
+        Font(
+            resId = R.font.nunito_sans,
+            weight = FontWeight.Bold,
+            style = FontStyle.Normal,
+            variationSettings = FontVariation.Settings(FontVariation.weight(700)),
+        ),
+        Font(
+            resId = R.font.nunito_sans_italic,
+            weight = FontWeight.Normal,
+            style = FontStyle.Italic,
+            variationSettings = FontVariation.Settings(FontVariation.weight(400)),
+        ),
+        Font(
+            resId = R.font.nunito_sans_italic,
+            weight = FontWeight.Medium,
+            style = FontStyle.Italic,
+            variationSettings = FontVariation.Settings(FontVariation.weight(500)),
+        ),
+        Font(
+            resId = R.font.nunito_sans_italic,
+            weight = FontWeight.SemiBold,
+            style = FontStyle.Italic,
+            variationSettings = FontVariation.Settings(FontVariation.weight(600)),
+        ),
+        Font(
+            resId = R.font.nunito_sans_italic,
+            weight = FontWeight.Bold,
+            style = FontStyle.Italic,
+            variationSettings = FontVariation.Settings(FontVariation.weight(700)),
+        ),
+    )
+
+val DisplayFontFamily =
+    FontFamily(
+        Font(
+            resId = R.font.fredoka,
+            weight = FontWeight.Normal,
+            variationSettings = FontVariation.Settings(FontVariation.weight(400)),
+        ),
+        Font(
+            resId = R.font.fredoka,
+            weight = FontWeight.Medium,
+            variationSettings = FontVariation.Settings(FontVariation.weight(500)),
+        ),
+        Font(
+            resId = R.font.fredoka,
+            weight = FontWeight.SemiBold,
+            variationSettings = FontVariation.Settings(FontVariation.weight(600)),
+        ),
+        Font(
+            resId = R.font.fredoka,
+            weight = FontWeight.Bold,
+            variationSettings = FontVariation.Settings(FontVariation.weight(700)),
+        ),
+    )
+
 val LyricsFontFamily = FontFamily(Font(R.font.sfprodisplaybold))
-val AppTypography = buildTypography(AppFontFamily)
+val AppTypography = buildTypography(fontFamily = AppFontFamily, displayFontFamily = DisplayFontFamily)
 val SystemTypography = buildTypography(FontFamily.Default)
 
 fun typographyFor(fontFamily: FontFamily) = buildTypography(fontFamily)

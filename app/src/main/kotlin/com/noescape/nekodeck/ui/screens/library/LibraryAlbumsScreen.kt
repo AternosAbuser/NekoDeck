@@ -501,7 +501,7 @@ fun LibraryAlbumsScreen(
                             contentType = "library_empty_state",
                         ) {
                             LibraryEmptyState(
-                                iconRes = R.drawable.album,
+                                iconRes = R.drawable.ic_neko_mascot,
                                 actionLabelRes = R.string.search_yt_music,
                                 onAction = openSearch,
                             )
@@ -597,7 +597,7 @@ fun LibraryAlbumsScreen(
                     if (filteredAlbums.isEmpty()) {
                         item(key = "albums_empty", contentType = "library_empty_state") {
                             LibraryEmptyState(
-                                iconRes = R.drawable.album,
+                                iconRes = R.drawable.ic_neko_mascot,
                                 actionLabelRes = R.string.search_yt_music,
                                 onAction = openSearch,
                             )

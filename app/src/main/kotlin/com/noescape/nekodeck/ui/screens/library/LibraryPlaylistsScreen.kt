@@ -472,7 +472,7 @@ fun LibraryPlaylistsScreen(
                             contentType = "library_empty_state",
                         ) {
                             LibraryEmptyState(
-                                iconRes = R.drawable.playlist_add,
+                                iconRes = R.drawable.ic_neko_mascot,
                                 actionLabelRes = R.string.create_playlist,
                                 onAction = createPlaylist,
                             )
@@ -522,7 +522,7 @@ fun LibraryPlaylistsScreen(
                     if (listPlaylists.isEmpty()) {
                         item(key = "playlists_empty", contentType = "library_empty_state") {
                             LibraryEmptyState(
-                                iconRes = R.drawable.playlist_add,
+                                iconRes = R.drawable.ic_neko_mascot,
                                 actionLabelRes = R.string.create_playlist,
                                 onAction = createPlaylist,
                             )

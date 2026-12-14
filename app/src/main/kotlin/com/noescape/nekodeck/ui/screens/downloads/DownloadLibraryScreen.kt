@@ -644,7 +644,7 @@ private fun DownloadSections(
                 } else if (inProgress) {
                     R.drawable.download
                 } else {
-                    R.drawable.offline
+                    R.drawable.ic_neko_mascot
                 },
             text =
                 stringResource(

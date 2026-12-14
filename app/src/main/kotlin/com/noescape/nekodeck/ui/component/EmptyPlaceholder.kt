@@ -30,6 +30,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.noescape.nekodeck.R
 
 @Composable
 fun EmptyPlaceholder(
@@ -59,8 +60,13 @@ fun EmptyPlaceholder(
                 Image(
                     painter = painterResource(icon),
                     contentDescription = null,
-                    colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
-                    modifier = Modifier.size(48.dp),
+                    colorFilter =
+                        if (icon == R.drawable.ic_neko_mascot) {
+                            null
+                        } else {
+                            ColorFilter.tint(MaterialTheme.colorScheme.primary.copy(alpha = 0.5f))
+                        },
+                    modifier = Modifier.size(if (icon == R.drawable.ic_neko_mascot) 56.dp else 48.dp),
                 )
             }
 

@@ -6,6 +6,7 @@
 
 package com.noescape.nekodeck.ui.component
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -148,6 +149,11 @@ fun NekoDeckWelcome(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                Image(
+                    painter = painterResource(R.drawable.ic_neko_mascot),
+                    contentDescription = null,
+                    modifier = Modifier.size(28.dp),
+                )
                 Text(
                     text = greetingEyebrow,
                     style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
