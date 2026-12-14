@@ -96,11 +96,15 @@ fun DefaultDialog(
                     .navigationBarsPadding(),
             contentAlignment = Alignment.Center,
         ) {
+            val dialogShape = remember { SonoraContinuousShape(30.dp) }
             Surface(
-                modifier = Modifier.heightIn(max = maxHeight),
-                shape = MaterialTheme.shapes.extraLarge,
-                color = AlertDialogDefaults.containerColor,
-                tonalElevation = AlertDialogDefaults.TonalElevation,
+                modifier =
+                    Modifier
+                        .heightIn(max = maxHeight)
+                        .sonoraGlassRim(shape = dialogShape, width = 0.85.dp, intensity = 0.65f),
+                shape = dialogShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 0.dp,
             ) {
                 Column(
                     modifier = modifier.padding(24.dp),
@@ -193,11 +197,15 @@ fun ActionPromptDialog(
                     .navigationBarsPadding(),
             contentAlignment = Alignment.Center,
         ) {
+            val dialogShape = remember { SonoraContinuousShape(30.dp) }
             Surface(
-                modifier = Modifier.heightIn(max = maxHeight),
-                shape = MaterialTheme.shapes.extraLarge,
-                color = AlertDialogDefaults.containerColor,
-                tonalElevation = AlertDialogDefaults.TonalElevation,
+                modifier =
+                    Modifier
+                        .heightIn(max = maxHeight)
+                        .sonoraGlassRim(shape = dialogShape, width = 0.85.dp, intensity = 0.65f),
+                shape = dialogShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 0.dp,
             ) {
                 Column(
                     modifier = Modifier.padding(24.dp),
@@ -277,11 +285,15 @@ fun ListDialog(
                     .navigationBarsPadding(),
             contentAlignment = Alignment.Center,
         ) {
+            val dialogShape = remember { SonoraContinuousShape(30.dp) }
             Surface(
-                modifier = Modifier.heightIn(max = maxHeight),
-                shape = MaterialTheme.shapes.extraLarge,
-                color = AlertDialogDefaults.containerColor,
-                tonalElevation = AlertDialogDefaults.TonalElevation,
+                modifier =
+                    Modifier
+                        .heightIn(max = maxHeight)
+                        .sonoraGlassRim(shape = dialogShape, width = 0.85.dp, intensity = 0.65f),
+                shape = dialogShape,
+                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                tonalElevation = 0.dp,
             ) {
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,

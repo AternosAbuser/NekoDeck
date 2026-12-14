@@ -1,5 +1,6 @@
 /*
- * Sonora Listening Hub — Expressive Material 3 + Liquid Glass hero card for HomeScreen.
+ * Sonora Listening Hub — Signature editorial hero card for HomeScreen.
+ * Features time-aware greeting, cached harmonic wave motif, and optical glass rim.
  */
 @file:OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 
@@ -11,6 +12,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -25,19 +27,34 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import moe.rukamori.archivetune.R
+import java.util.Calendar
 
-/** Sonora's expressive listening hub with liquid-glass depth and time-aware greeting. */
+private val HeroHubShape =
+    SonoraContinuousShape(
+        topStart = 32.dp,
+        topEnd = 32.dp,
+        bottomEnd = 32.dp,
+        bottomStart = 18.dp,
+    )
+private val HeroButtonShape = SonoraContinuousShape(18.dp)
+
 @Composable
 fun SonoraWelcome(
     onExplore: () -> Unit,
@@ -45,49 +62,100 @@ fun SonoraWelcome(
 ) {
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
-    val hubShape =
+    val greetingEyebrow =
         remember {
-            SonoraContinuousShape(
-                topStart = 36.dp,
-                topEnd = 36.dp,
-                bottomEnd = 36.dp,
-                bottomStart = 18.dp,
-            )
+            val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+            when (hour) {
+                in 5..11 -> "MORNING SESSION"
+                in 12..16 -> "AFTERNOON MIX"
+                in 17..21 -> "EVENING LISTENING"
+                else -> "LATE NIGHT"
+            }
         }
-    val buttonShape = remember { SonoraContinuousShape(20.dp) }
 
     Box(
         modifier =
             Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 10.dp)
-                .clip(hubShape)
+                .clip(HeroHubShape)
                 .drawWithCache {
                     val baseGradient =
                         Brush.linearGradient(
-                            0f to colors.primaryContainer,
-                            0.55f to colors.secondaryContainer,
-                            1f to colors.tertiaryContainer,
+                            0f to colors.primaryContainer.copy(alpha = if (isDark) 0.92f else 0.96f),
+                            0.55f to colors.secondaryContainer.copy(alpha = if (isDark) 0.88f else 0.92f),
+                            1f to colors.tertiaryContainer.copy(alpha = if (isDark) 0.90f else 0.94f),
+                        )
+                    val radialGlow =
+                        Brush.radialGradient(
+                            colors =
+                                listOf(
+                                    colors.primary.copy(alpha = if (isDark) 0.24f else 0.16f),
+                                    Color.Transparent,
+                                ),
+                            center = Offset(size.width * 0.88f, size.height * 0.24f),
+                            radius = size.maxDimension * 0.65f,
                         )
                     val glassSheen =
                         Brush.verticalGradient(
-                            0f to Color.White.copy(alpha = if (isDark) 0.14f else 0.42f),
+                            0f to Color.White.copy(alpha = if (isDark) 0.14f else 0.45f),
                             0.42f to Color.Transparent,
-                            1f to Color.Black.copy(alpha = if (isDark) 0.12f else 0.03f),
+                            1f to Color.Black.copy(alpha = if (isDark) 0.14f else 0.03f),
                         )
+                    // Signature Sonora harmonic acoustic arcs
+                    val waveColor = colors.onPrimaryContainer.copy(alpha = if (isDark) 0.11f else 0.09f)
+                    val waveStroke = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round)
+                    val wavePaths =
+                        List(3) { idx ->
+                            val yBase = size.height * (0.34f + idx * 0.16f)
+                            val amp = (14f - idx * 3f).dp.toPx()
+                            Path().apply {
+                                moveTo(size.width * 0.50f, yBase)
+                                cubicTo(
+                                    size.width * 0.66f,
+                                    yBase - amp,
+                                    size.width * 0.80f,
+                                    yBase + amp,
+                                    size.width * 1.04f,
+                                    yBase - amp * 0.35f,
+                                )
+                            }
+                        }
                     onDrawBehind {
                         drawRect(baseGradient)
+                        drawRect(radialGlow)
+                        wavePaths.forEach { path ->
+                            drawPath(path = path, color = waveColor, style = waveStroke)
+                        }
                         drawRect(glassSheen)
                     }
-                }.sonoraGlassRim(shape = hubShape, width = 1.dp, intensity = 0.9f, forceLightRim = isDark),
+                }.sonoraGlassRim(
+                    shape = HeroHubShape,
+                    isDark = isDark,
+                    outlineColor = colors.outline,
+                    width = 1.dp,
+                    intensity = 0.92f,
+                ),
     ) {
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 22.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    text = greetingEyebrow,
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.4.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = colors.primary,
+                )
+            }
+
             Text(
                 text = stringResource(R.string.sonora_home_title),
                 style = MaterialTheme.typography.displaySmall,
@@ -98,12 +166,12 @@ fun SonoraWelcome(
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(top = 2.dp),
+                modifier = Modifier.padding(top = 4.dp),
             ) {
                 Button(
                     onClick = onExplore,
-                    shape = buttonShape,
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                    shape = HeroButtonShape,
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 11.dp),
                     colors =
                         ButtonDefaults.buttonColors(
                             containerColor = colors.primary,
@@ -124,11 +192,11 @@ fun SonoraWelcome(
                 }
                 FilledTonalButton(
                     onClick = onLibrary,
-                    shape = buttonShape,
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp),
+                    shape = HeroButtonShape,
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 11.dp),
                     colors =
                         ButtonDefaults.filledTonalButtonColors(
-                            containerColor = colors.surface.copy(alpha = if (isDark) 0.44f else 0.72f),
+                            containerColor = colors.surface.copy(alpha = if (isDark) 0.46f else 0.76f),
                             contentColor = colors.onSurface,
                         ),
                 ) {

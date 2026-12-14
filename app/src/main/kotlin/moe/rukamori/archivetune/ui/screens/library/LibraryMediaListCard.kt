@@ -48,6 +48,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.rukamori.archivetune.R
 import moe.rukamori.archivetune.ui.component.ItemThumbnail
+import moe.rukamori.archivetune.ui.component.SonoraContinuousShape
+import moe.rukamori.archivetune.ui.component.sonoraGlassRim
 
 @Composable
 fun LibraryMediaListCard(
@@ -78,6 +80,7 @@ fun LibraryMediaListCard(
             label = "LibraryMediaListCardScale",
         )
 
+    val cardShape = remember { SonoraContinuousShape(26.dp) }
     Row(
         modifier =
             modifier
@@ -86,8 +89,9 @@ fun LibraryMediaListCard(
                     scaleX = scale
                     scaleY = scale
                     alpha = contentAlpha
-                }.clip(RoundedCornerShape(32.dp))
+                }.clip(cardShape)
                 .background(cardBackgroundColor)
+                .sonoraGlassRim(shape = cardShape, width = 0.75.dp, intensity = 0.45f)
                 .clickable(
                     interactionSource = interactionSource,
                     indication = null,

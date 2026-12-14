@@ -922,7 +922,7 @@ fun PlayerTimeLabel(
     ) {
         Text(
             text = makeTimeString(sliderPosition ?: position),
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
             color = textBackgroundColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -950,7 +950,7 @@ fun PlayerTimeLabel(
                 } else {
                     ""
                 },
-            style = MaterialTheme.typography.labelMedium,
+            style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
             color = textBackgroundColor,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

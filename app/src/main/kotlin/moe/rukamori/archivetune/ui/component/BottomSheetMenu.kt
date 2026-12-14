@@ -77,11 +77,21 @@ fun BottomSheetMenu(
     state.dialogContent?.invoke()
 
     if (state.isVisible) {
+        val sheetShape =
+            androidx.compose.runtime.remember {
+                SonoraContinuousShape(
+                    topStart = 30.dp,
+                    topEnd = 30.dp,
+                    bottomEnd = 0.dp,
+                    bottomStart = 0.dp,
+                )
+            }
         ModalBottomSheet(
             onDismissRequest = {
                 focusManager.clearFocus()
                 state.isVisible = false
             },
+            shape = sheetShape,
             containerColor = background,
             contentColor = MaterialTheme.colorScheme.onSurface,
             dragHandle = {
@@ -89,9 +99,9 @@ fun BottomSheetMenu(
                     modifier =
                         Modifier
                             .padding(vertical = 12.dp)
-                            .size(width = 40.dp, height = 4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)),
+                            .size(width = 42.dp, height = 4.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.36f)),
                 )
             },
             modifier = modifier.fillMaxHeight(),

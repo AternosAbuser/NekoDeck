@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -80,30 +81,38 @@ fun SpeedDialGridItem(
         animationSpec = motionScheme.fastSpatialSpec(),
         label = "speedDialPlayingScale",
     )
-    val shape = if (isActive) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.large
+    val shape =
+        remember(isActive) {
+            SonoraContinuousShape(if (isActive) 24.dp else 20.dp)
+        }
     val foregroundColor = Color.White
     val pinnedIconColor = Color.Black.copy(alpha = 0.86f)
     val labelGradient =
-        Brush.verticalGradient(
-            colors =
-                listOf(
-                    Color.Transparent,
-                    Color.Black.copy(alpha = 0.34f),
-                    Color.Black.copy(alpha = 0.78f),
-                ),
-        )
+        remember {
+            Brush.verticalGradient(
+                colors =
+                    listOf(
+                        Color.Transparent,
+                        Color.Black.copy(alpha = 0.34f),
+                        Color.Black.copy(alpha = 0.80f),
+                    ),
+            )
+        }
 
     Surface(
         color = containerColor,
         contentColor = foregroundColor,
         shape = shape,
-        tonalElevation = if (isActive) 8.dp else 2.dp,
-        border = BorderStroke(borderWidth, MaterialTheme.colorScheme.inverseOnSurface),
+        tonalElevation = if (isActive) 6.dp else 0.dp,
+        border = if (isActive) BorderStroke(borderWidth, MaterialTheme.colorScheme.inverseOnSurface) else null,
         modifier =
             modifier
                 .fillMaxWidth()
                 .aspectRatio(1f)
-                .scale(playingScale),
+                .graphicsLayer {
+                    scaleX = playingScale
+                    scaleY = playingScale
+                }.sonoraGlassRim(shape = shape, width = 0.8.dp, intensity = if (isActive) 0.95f else 0.55f),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val widthPx = with(density) { maxWidth.roundToPx().coerceAtLeast(1) }

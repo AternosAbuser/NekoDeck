@@ -91,7 +91,9 @@ import moe.rukamori.archivetune.constants.ShowTagsInLibraryKey
 import moe.rukamori.archivetune.constants.toLibraryFilterOrder
 import moe.rukamori.archivetune.constants.toPlaylistTagOrder
 import moe.rukamori.archivetune.db.entities.TagEntity
+import moe.rukamori.archivetune.ui.component.SonoraContinuousShape
 import moe.rukamori.archivetune.ui.component.TagsManagementDialog
+import moe.rukamori.archivetune.ui.component.sonoraGlassRim
 import moe.rukamori.archivetune.ui.utils.resetHeightOffset
 import moe.rukamori.archivetune.utils.rememberEnumPreference
 import moe.rukamori.archivetune.utils.rememberPreference
@@ -570,7 +572,10 @@ fun ExpressiveTabChip(
         label = "libraryFilterPress",
     )
     val colors = MaterialTheme.colorScheme
-    val shape = if (selected) MaterialTheme.shapes.extraLarge else MaterialTheme.shapes.large
+    val shape =
+        remember(selected) {
+            SonoraContinuousShape(if (selected) 18.dp else 22.dp)
+        }
     val contentColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
 
     Row(
@@ -581,6 +586,13 @@ fun ExpressiveTabChip(
             }
             .clip(shape)
             .background(if (selected) colors.primaryContainer else colors.surfaceContainerLow)
+            .then(
+                if (selected) {
+                    Modifier.sonoraGlassRim(shape = shape, width = 0.8.dp, intensity = 0.75f)
+                } else {
+                    Modifier
+                },
+            )
             .selectable(
                 selected = selected,
                 interactionSource = interactionSource,

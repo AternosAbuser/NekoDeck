@@ -63,6 +63,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
 import moe.rukamori.archivetune.R
+import moe.rukamori.archivetune.ui.component.SonoraContinuousShape
+import moe.rukamori.archivetune.ui.component.sonoraGlassRim
 
 @Composable
 fun SettingsProfileHeader(
@@ -83,13 +85,15 @@ fun SettingsProfileHeader(
             else -> null
         }
 
+    val cardShape = remember { SonoraContinuousShape(SettingsDimensions.BannerCardCornerRadius) }
     Card(
         modifier =
             modifier
                 .fillMaxWidth()
                 .padding(horizontal = SettingsDimensions.ScreenHorizontalPadding)
-                .clickable(onClick = onClick),
-        shape = RoundedCornerShape(SettingsDimensions.BannerCardCornerRadius),
+                .clickable(onClick = onClick)
+                .sonoraGlassRim(shape = cardShape, width = 0.85.dp, intensity = 0.65f),
+        shape = cardShape,
         colors =
             CardDefaults.cardColors(
                 containerColor = MaterialTheme.colorScheme.primaryContainer,

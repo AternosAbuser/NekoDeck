@@ -182,12 +182,20 @@ fun SettingsScreen(
                 ),
         ) {
             item(key = "settings_search", contentType = "settings_search") {
+                val searchShape = remember { moe.rukamori.archivetune.ui.component.SonoraContinuousShape(22.dp) }
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    label = { Text(stringResource(R.string.sonora_search_settings)) },
+                    placeholder = { Text(stringResource(R.string.sonora_search_settings)) },
                     singleLine = true,
-                    shape = MaterialTheme.shapes.extraLarge,
+                    shape = searchShape,
+                    colors =
+                        androidx.compose.material3.OutlinedTextFieldDefaults.colors(
+                            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.7f),
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+                        ),
                     leadingIcon = { Icon(painterResource(R.drawable.search), null) },
                     trailingIcon = {
                         if (query.isNotEmpty()) {

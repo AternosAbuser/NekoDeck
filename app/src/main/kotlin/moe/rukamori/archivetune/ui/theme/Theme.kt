@@ -160,7 +160,7 @@ fun ArchiveTuneTheme(
             when {
                 darkTheme && pureBlack -> baseColorScheme.pureBlack(true)
                 darkTheme -> baseColorScheme.sonoraObsidianSurfaces()
-                else -> baseColorScheme
+                else -> baseColorScheme.sonoraAlabasterSurfaces()
             }
         }
 
@@ -486,15 +486,30 @@ fun ColorScheme.pureBlack(apply: Boolean) =
 
 private fun ColorScheme.sonoraObsidianSurfaces(): ColorScheme =
     copy(
-        background = Color(0xFF090C12),
-        surface = Color(0xFF0B0F17),
-        surfaceDim = Color(0xFF070A0F),
+        background = Color(0xFF07090E),
+        surface = Color(0xFF0A0D14),
+        surfaceDim = Color(0xFF05070B),
         surfaceBright = Color(0xFF171E2C),
-        surfaceContainerLowest = Color(0xFF06080D),
-        surfaceContainerLow = Color(0xFF101520),
-        surfaceContainer = Color(0xFF141B29),
-        surfaceContainerHigh = Color(0xFF1B2436),
-        surfaceContainerHighest = Color(0xFF232E44),
+        surfaceContainerLowest = Color(0xFF05070B),
+        surfaceContainerLow = Color(0xFF0F141E),
+        surfaceContainer = Color(0xFF141A26),
+        surfaceContainerHigh = Color(0xFF1A2232),
+        surfaceContainerHighest = Color(0xFF222C40),
+        outlineVariant = Color(0xFF242C3D),
+    )
+
+private fun ColorScheme.sonoraAlabasterSurfaces(): ColorScheme =
+    copy(
+        background = Color(0xFFF5F6FA),
+        surface = Color(0xFFF8F9FC),
+        surfaceDim = Color(0xFFE6E9F0),
+        surfaceBright = Color(0xFFFFFFFF),
+        surfaceContainerLowest = Color(0xFFFFFFFF),
+        surfaceContainerLow = Color(0xFFF0F2F7),
+        surfaceContainer = Color(0xFFEAEDF4),
+        surfaceContainerHigh = Color(0xFFE2E6EF),
+        surfaceContainerHighest = Color(0xFFD9DEE9),
+        outlineVariant = Color(0xFFD6DCE8),
     )
 
 val ColorSaver =
