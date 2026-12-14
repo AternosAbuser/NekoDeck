@@ -93,6 +93,7 @@ val AodTrueAmbientModeKey = booleanPreferencesKey("aodTrueAmbientMode")
 val AodAutoStartScreenOffKey = booleanPreferencesKey("aodAutoStartScreenOff")
 val SeekExtraSeconds = booleanPreferencesKey("seekExtraSeconds")
 val DisableBlurKey = booleanPreferencesKey("disableBlur")
+val LiquidGlassQualityKey = stringPreferencesKey("liquidGlassQuality")
 val BlurRadiusKey = floatPreferencesKey("blurRadius")
 
 // Backdrop blur for detail pages
@@ -723,6 +724,13 @@ enum class NavigationBarMode {
     CONNECTED,
     STANDALONE,
     APPLE_MUSIC,
+}
+
+enum class LiquidGlassQuality {
+    AUTO,
+    OPTICAL,
+    FROSTED,
+    REFRACTIVE,
 }
 
 // Keys for customized background

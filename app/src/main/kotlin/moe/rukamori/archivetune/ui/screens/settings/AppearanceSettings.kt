@@ -100,6 +100,8 @@ import moe.rukamori.archivetune.constants.DefaultLibraryFilterOrderPreference
 import moe.rukamori.archivetune.constants.DefaultOpenTabKey
 import moe.rukamori.archivetune.constants.DisableAnimationsKey
 import moe.rukamori.archivetune.constants.DisableBlurKey
+import moe.rukamori.archivetune.constants.LiquidGlassQuality
+import moe.rukamori.archivetune.constants.LiquidGlassQualityKey
 import moe.rukamori.archivetune.constants.DynamicThemeKey
 import moe.rukamori.archivetune.constants.FontPreferenceKey
 import moe.rukamori.archivetune.constants.ForceHighRefreshRateKey
@@ -283,6 +285,12 @@ fun AppearanceSettings(navController: NavController) {
         }
     }
     val (disableBlur, onDisableBlurChange) = rememberPreference(DisableBlurKey, defaultValue = false)
+    val (liquidGlassQuality, onLiquidGlassQualityChange) =
+        rememberEnumPreference(
+            key = LiquidGlassQualityKey,
+            defaultValue = LiquidGlassQuality.AUTO,
+        )
+    val deviceTier = moe.rukamori.archivetune.ui.theme.LocalDevicePerformanceTier.current
     val (disableAnimations, onDisableAnimationsChange) =
         rememberPreference(
             DisableAnimationsKey,
@@ -710,6 +718,30 @@ fun AppearanceSettings(navController: NavController) {
                             icon = { Icon(painterResource(R.drawable.blur_off), null) },
                             checked = disableBlur,
                             onCheckedChange = onDisableBlurChange,
+                        )
+                    }
+
+                    item {
+                        val tierLabel =
+                            when (deviceTier) {
+                                moe.rukamori.archivetune.ui.theme.DevicePerformanceTier.LOW -> "Power-Optimized"
+                                moe.rukamori.archivetune.ui.theme.DevicePerformanceTier.BALANCED -> "Balanced"
+                                moe.rukamori.archivetune.ui.theme.DevicePerformanceTier.HIGH -> "Flagship"
+                            }
+                        EnumListPreference(
+                            title = { Text("Liquid Glass quality") },
+                            icon = { Icon(painterResource(R.drawable.blur_on), null) },
+                            selectedValue = liquidGlassQuality,
+                            onValueSelected = onLiquidGlassQualityChange,
+                            isEnabled = !disableBlur,
+                            valueText = { quality ->
+                                when (quality) {
+                                    LiquidGlassQuality.AUTO -> "Auto ($tierLabel)"
+                                    LiquidGlassQuality.OPTICAL -> "Optical (Max 120fps)"
+                                    LiquidGlassQuality.FROSTED -> "Frosted Blur"
+                                    LiquidGlassQuality.REFRACTIVE -> "Refractive Glass"
+                                }
+                            },
                         )
                     }
 

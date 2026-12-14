@@ -14,15 +14,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.ExperimentalHazeApi
-import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeInput
+import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
-
 import moe.rukamori.archivetune.ui.theme.LocalVisualEffects
 import moe.rukamori.archivetune.ui.theme.VisualEffects
 
@@ -35,31 +35,48 @@ fun FloatingBarBlurBackground(
     modifier: Modifier = Modifier,
     tint: Color? = null,
 ) {
-    val surfaceColor = tint ?: if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainerHigh
+    val colorScheme = MaterialTheme.colorScheme
+    val surfaceColor = tint ?: if (pureBlack) Color(0xFF0A0B0F) else colorScheme.surfaceContainerHigh
+    val isDark = pureBlack || colorScheme.surface.luminance() < 0.5f
+
     if (LocalVisualEffects.current == VisualEffects.Tonal) {
-        Box(modifier.background(surfaceColor))
+        Box(
+            modifier =
+                modifier.sonoraOpticalGlass(
+                    shape = androidx.compose.ui.graphics.RectangleShape,
+                    isDark = isDark,
+                    baseFill = surfaceColor,
+                    outlineColor = colorScheme.outline,
+                    alpha = if (isAcrylic) 0.88f else 0.92f,
+                    rimIntensity = 0f,
+                ),
+        )
         return
     }
+
     val hazeInput = remember(hazeState) { HazeInput.Sources(hazeState) }
-    val blurStyle = remember(isAcrylic, surfaceColor) {
-        HazeBlurStyle {
-            backgroundColor(surfaceColor)
-            blurRadius(if (isAcrylic) 20.dp else 8.dp)
-            noiseFactor(if (isAcrylic) 0.04f else 0f)
-            colorEffects(
-                listOf(
-                    HazeColorEffect.tint(surfaceColor.copy(alpha = if (isAcrylic) 0.72f else 0.62f)),
-                ),
-            )
-            fallbackColorEffect(HazeColorEffect.tint(surfaceColor))
+    val blurStyle =
+        remember(isAcrylic, surfaceColor) {
+            HazeBlurStyle {
+                backgroundColor(surfaceColor)
+                // Tuned 12dp/7dp radius with zero noise for smooth mid-range GPU frame times
+                blurRadius(if (isAcrylic) 14.dp else 8.dp)
+                noiseFactor(0f)
+                colorEffects(
+                    listOf(
+                        HazeColorEffect.tint(surfaceColor.copy(alpha = if (isAcrylic) 0.44f else 0.50f)),
+                    ),
+                )
+                fallbackColorEffect(HazeColorEffect.tint(surfaceColor))
+            }
         }
-    }
     Box(
-        modifier = modifier.hazeBlur(
-            input = hazeInput,
-            style = blurStyle,
-            performanceMode = HazePerformanceMode.Adaptive,
-            expandLayerBounds = false,
-        ),
+        modifier =
+            modifier.hazeBlur(
+                input = hazeInput,
+                style = blurStyle,
+                performanceMode = HazePerformanceMode.Adaptive,
+                expandLayerBounds = false,
+            ),
     )
 }

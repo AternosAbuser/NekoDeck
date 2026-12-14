@@ -225,11 +225,16 @@ import moe.rukamori.archivetune.constants.MiniPlayerBottomSpacing
 import moe.rukamori.archivetune.constants.MiniPlayerHeight
 import moe.rukamori.archivetune.constants.MiniPlayerLastAnchorKey
 import moe.rukamori.archivetune.constants.DisableBlurKey
+import moe.rukamori.archivetune.constants.LiquidGlassQuality
+import moe.rukamori.archivetune.constants.LiquidGlassQualityKey
 import moe.rukamori.archivetune.constants.MiniPlayerBackgroundStyle
 import moe.rukamori.archivetune.constants.MiniPlayerBackgroundStyleKey
+import moe.rukamori.archivetune.ui.theme.LocalDevicePerformanceTier
 import moe.rukamori.archivetune.ui.theme.LocalVisualEffects
 import moe.rukamori.archivetune.ui.theme.VisualEffects
+import moe.rukamori.archivetune.ui.theme.rememberDevicePerformanceTier
 import moe.rukamori.archivetune.ui.theme.rememberPowerSaveMode
+import moe.rukamori.archivetune.ui.theme.rememberThermalThrottled
 import moe.rukamori.archivetune.ui.theme.visualEffectsFor
 import moe.rukamori.archivetune.constants.colorOsOpenSpring
 import moe.rukamori.archivetune.constants.NavigationBarAnimationSpec
@@ -833,9 +838,20 @@ class MainActivity : ComponentActivity() {
                 defaultValue = defaultDisableAnimations,
             )
             val powerSaveMode = rememberPowerSaveMode()
+            val thermallyThrottled = rememberThermalThrottled()
+            val devicePerformanceTier = rememberDevicePerformanceTier()
             val disableAnimations = disableAnimationsPreference || powerSaveMode
             val disableBlur by rememberPreference(DisableBlurKey, defaultValue = false)
-            val visualEffects = visualEffectsFor(Build.VERSION.SDK_INT, defaultDisableAnimations || powerSaveMode, disableBlur)
+            val liquidGlassQuality by rememberEnumPreference(LiquidGlassQualityKey, defaultValue = LiquidGlassQuality.AUTO)
+            val visualEffects =
+                visualEffectsFor(
+                    sdk = Build.VERSION.SDK_INT,
+                    lightweight = defaultDisableAnimations || powerSaveMode,
+                    disableBlur = disableBlur,
+                    tier = devicePerformanceTier,
+                    quality = liquidGlassQuality,
+                    thermallyThrottled = thermallyThrottled,
+                )
             val fontPreference by rememberEnumPreference(FontPreferenceKey, defaultValue = AppFontPreference.DEFAULT)
             val customFontUri by rememberPreference(CustomFontUriKey, defaultValue = "")
             val legacyUseSystemFont by rememberPreference(UseSystemFontKey, defaultValue = false)
@@ -1684,6 +1700,7 @@ class MainActivity : ComponentActivity() {
                     CompositionLocalProvider(
                         LocalHapticFeedback provides customHaptic,
                         LocalAnimationsDisabled provides disableAnimations,
+                        LocalDevicePerformanceTier provides devicePerformanceTier,
                         LocalVisualEffects provides visualEffects,
                         LocalDatabase provides database,
                         LocalContentColor provides if (pureBlack) Color.White else contentColorFor(MaterialTheme.colorScheme.surface),
