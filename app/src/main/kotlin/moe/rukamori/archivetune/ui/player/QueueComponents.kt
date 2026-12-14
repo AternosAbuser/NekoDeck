@@ -78,7 +78,16 @@ import moe.rukamori.archivetune.db.entities.formattedFileSize
 import moe.rukamori.archivetune.db.entities.formattedSampleRate
 import moe.rukamori.archivetune.models.ActiveOutputDevice
 import moe.rukamori.archivetune.models.MediaMetadata
+import android.widget.Toast
+import androidx.compose.ui.platform.LocalContext
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import moe.rukamori.archivetune.LocalPlayerConnection
+import moe.rukamori.archivetune.extensions.toMediaItem
+import moe.rukamori.archivetune.ml.TasteFlowMode
 import moe.rukamori.archivetune.ui.component.ActionPromptDialog
+import moe.rukamori.archivetune.ui.component.SonoraContinuousShape
+import moe.rukamori.archivetune.ui.component.sonoraGlassRim
+import moe.rukamori.archivetune.viewmodels.SonoraTasteViewModel
 import moe.rukamori.archivetune.utils.makeTimeString
 import moe.rukamori.archivetune.utils.rememberPreference
 import kotlin.math.roundToInt
@@ -92,7 +101,15 @@ fun QueueHeader(
 ) {
     val colors = MaterialTheme.colorScheme
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        androidx.compose.material3.BottomSheetDefaults.DragHandle(modifier = Modifier.align(Alignment.CenterHorizontally))
+        Box(
+            modifier =
+                Modifier
+                    .align(Alignment.CenterHorizontally)
+                    .padding(vertical = 10.dp)
+                    .size(width = 42.dp, height = 4.dp)
+                    .clip(CircleShape)
+                    .background(colors.onSurfaceVariant.copy(alpha = 0.36f)),
+        )
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text(
@@ -104,6 +121,58 @@ fun QueueHeader(
                     Text(title, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant,
                         maxLines = if (showPlaybackControls) 2 else 1, overflow = TextOverflow.Ellipsis)
                 }
+            }
+            val playerConnection = LocalPlayerConnection.current
+            val context = LocalContext.current
+            if (!model.guest && playerConnection != null) {
+                val tasteViewModel: SonoraTasteViewModel = hiltViewModel()
+                val flowPillShape = remember { SonoraContinuousShape(14.dp) }
+                Row(
+                    modifier =
+                        Modifier
+                            .clip(flowPillShape)
+                            .background(colors.primaryContainer.copy(alpha = 0.72f))
+                            .sonoraGlassRim(shape = flowPillShape, width = 0.7.dp, intensity = 0.6f)
+                            .clickable {
+                                tasteViewModel.launchSmartFlow(
+                                    mode = TasteFlowMode.CURRENT_VIBE,
+                                    onEmpty = {
+                                        Toast.makeText(context, "Play a few tracks first", Toast.LENGTH_SHORT).show()
+                                    },
+                                ) { _, songs ->
+                                    val existingIds =
+                                        (0 until playerConnection.player.mediaItemCount)
+                                            .mapNotNull { idx -> playerConnection.player.getMediaItemAt(idx).mediaId }
+                                            .toSet()
+                                    val additions = songs.filter { it.id !in existingIds }.take(10)
+                                    if (additions.isNotEmpty()) {
+                                        playerConnection.addToQueue(additions.map { it.toMediaItem() })
+                                        Toast.makeText(
+                                            context,
+                                            "Added ${additions.size} tracks to queue",
+                                            Toast.LENGTH_SHORT,
+                                        ).show()
+                                    } else {
+                                        Toast.makeText(context, "All matched tracks are already queued", Toast.LENGTH_SHORT).show()
+                                    }
+                                }
+                            }.padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.auto_awesome),
+                        contentDescription = null,
+                        tint = colors.primary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = "+ Flow",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.onPrimaryContainer,
+                    )
+                }
+                Spacer(Modifier.width(4.dp))
             }
             IconButton(onClick = { onAction(QueueAction.ToggleLock) }, enabled = !model.guest) {
                 Icon(painterResource(if (model.locked) R.drawable.lock else R.drawable.lock_open),

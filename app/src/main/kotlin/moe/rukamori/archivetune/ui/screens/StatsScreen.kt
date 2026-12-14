@@ -300,6 +300,21 @@ fun StatsScreen(
                         .align(Alignment.TopCenter)
                         .padding(top = scaffoldPadding.calculateTopPadding()),
             ) {
+                item(key = "sonoraTasteEntry", contentType = "taste_entry") {
+                    moe.rukamori.archivetune.ui.component.SonoraTasteHomeCard(
+                        onOpenTasteScreen = { navController.navigate("sonora_taste") { launchSingleTop = true } },
+                        onPlayRecommendation = { rec, allRecs ->
+                            val idx = allRecs.indexOf(rec).coerceAtLeast(0)
+                            playerConnection?.playQueue(
+                                ListQueue(
+                                    title = "Sonora Taste Mix",
+                                    items = allRecs.map { it.song.toMediaItem() },
+                                    startIndex = idx,
+                                ),
+                            )
+                        },
+                    )
+                }
                 item(key = "rangeControls", contentType = "controls") {
                     StatsFilterPanel(modifier = Modifier.animateItem()) {
                         ChoiceChipsRow(

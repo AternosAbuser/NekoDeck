@@ -126,6 +126,9 @@ fun NavGraphBuilder.navigationBuilder(
     composable("stats") {
         StatsScreen(navController)
     }
+    composable("sonora_taste") {
+        SonoraTasteScreen(navController)
+    }
     composable("news") {
         NewsScreen(navController)
     }

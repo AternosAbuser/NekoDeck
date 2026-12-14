@@ -353,6 +353,23 @@ private fun HomeContent(
                             onLibrary = { navController.navigate(Screens.Library.route) { launchSingleTop = true } },
                         )
                     }
+                    item(key = "sonora_taste_card", contentType = "taste_card") {
+                        moe.rukamori.archivetune.ui.component.SonoraTasteHomeCard(
+                            onOpenTasteScreen = {
+                                navController.navigate("sonora_taste") { launchSingleTop = true }
+                            },
+                            onPlayRecommendation = { rec, allRecs ->
+                                val idx = allRecs.indexOf(rec).coerceAtLeast(0)
+                                playerConnection.playQueue(
+                                    ListQueue(
+                                        title = "Sonora Taste Mix",
+                                        items = allRecs.map { it.song.toMediaItem() },
+                                        startIndex = idx,
+                                    ),
+                                )
+                            },
+                        )
+                    }
                     if (uiState.showCategoryChips) {
                         item(
                             key = "home_category_chips",
