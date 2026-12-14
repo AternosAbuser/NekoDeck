@@ -12,6 +12,7 @@ package moe.rukamori.archivetune.ui.component
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -94,6 +95,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.google.common.collect.ImmutableList
 import kotlinx.coroutines.launch
+import moe.rukamori.archivetune.LocalAnimationsDisabled
 import moe.rukamori.archivetune.R
 import moe.rukamori.archivetune.constants.HISTORY_DURATION_DEFAULT
 import moe.rukamori.archivetune.constants.HISTORY_DURATION_RANGE
@@ -113,7 +115,7 @@ private val PreferenceEntryHorizontalPadding = 22.dp
 private val PreferenceEntryVerticalPadding = 18.dp
 
 @Composable
-private fun rememberPreferenceIconShape(): Shape = MaterialShapes.Ghostish.toShape()
+private fun rememberPreferenceIconShape(): Shape = remember { MaterialShapes.Ghostish.toShape() }
 
 private fun segmentedPreferenceItemShape(
     index: Int,
@@ -185,9 +187,9 @@ fun PreferenceEntry(
     val resolvedShape = shape ?: preferenceItemShape
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
+    val scale = animateFloatAsState(
         targetValue = if (isPressed) 0.98f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessHigh),
+        animationSpec = if (LocalAnimationsDisabled.current) snap() else MaterialTheme.motionScheme.fastSpatialSpec(),
         label = "prefScale",
     )
 
@@ -216,10 +218,10 @@ fun PreferenceEntry(
                         Modifier
                             .align(Alignment.CenterVertically)
                             .size(44.dp)
-                            .clip(preferenceIconShape),
+                            .background(MaterialTheme.colorScheme.secondaryContainer, preferenceIconShape),
                     contentAlignment = Alignment.Center,
                 ) {
-                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.primary) {
+                    CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSecondaryContainer) {
                         icon()
                     }
                 }
@@ -267,8 +269,8 @@ fun PreferenceEntry(
                     horizontal = if (inGroup) 0.dp else 16.dp,
                     vertical = if (inGroup) 0.dp else 3.dp,
                 ).graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
+                    scaleX = scale.value
+                    scaleY = scale.value
                 },
     ) {
         rowContent()
@@ -1357,6 +1359,6 @@ fun PreferenceGroupTitle(
         style = MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
         color = MaterialTheme.colorScheme.primary,
-        modifier = modifier.padding(horizontal = 20.dp, vertical = 10.dp),
+        modifier = modifier.padding(horizontal = 12.dp, vertical = 12.dp),
     )
 }

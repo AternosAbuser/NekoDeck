@@ -14,29 +14,18 @@ import android.content.pm.PackageManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import moe.rukamori.archivetune.ui.component.SonoraContinuousShape
-import moe.rukamori.archivetune.ui.component.sonoraGlassRim
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -44,6 +33,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LargeFlexibleTopAppBar
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -53,6 +43,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
@@ -125,6 +116,18 @@ fun SettingsScreen(
             Updater.isUpdateAvailable(latestVersionName, BuildConfig.VERSION_NAME)
     var isUpdateDismissed by remember { mutableStateOf(false) }
     val settingsGroups = buildSettingsGroups(navController, isAndroid12OrLater, hasUpdate, context)
+    var query by rememberSaveable { mutableStateOf("") }
+    val filters = remember(query) { query.trim().split(Regex("""\s+""")).filter(String::isNotEmpty) }
+    val visibleGroups = if (filters.isEmpty()) settingsGroups else settingsGroups.mapNotNull { group ->
+        val matches = group.items.filter { item ->
+            filters.all { term ->
+                group.title.contains(term, ignoreCase = true) ||
+                    item.title.contains(term, ignoreCase = true) ||
+                    item.subtitle.orEmpty().contains(term, ignoreCase = true)
+            }
+        }
+        group.copy(items = matches).takeIf { matches.isNotEmpty() }
+    }
 
     Scaffold(
         modifier =
@@ -163,6 +166,7 @@ fun SettingsScreen(
     ) { innerPadding ->
         LazyColumn(
             state = listState,
+            horizontalAlignment = Alignment.CenterHorizontally,
             modifier =
                 Modifier
                     .fillMaxSize()
@@ -177,70 +181,26 @@ fun SettingsScreen(
                     bottom = SettingsDimensions.ScreenBottomPadding,
                 ),
         ) {
-            item(key = "sonora_settings_hero", contentType = "settings_hero") {
-                val heroShape = remember { SonoraContinuousShape(28.dp) }
-                val iconShape = remember { SonoraContinuousShape(16.dp) }
-                val colors = MaterialTheme.colorScheme
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(16.dp),
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = SettingsDimensions.ScreenHorizontalPadding)
-                            .padding(bottom = SettingsDimensions.SectionSpacing)
-                            .clip(heroShape)
-                            .background(
-                                brush =
-                                    Brush.linearGradient(
-                                        listOf(
-                                            colors.primaryContainer.copy(alpha = 0.88f),
-                                            colors.tertiaryContainer.copy(alpha = 0.72f),
-                                        ),
-                                    ),
-                                shape = heroShape,
-                            ).sonoraGlassRim(shape = heroShape, width = 1.dp, intensity = 0.75f)
-                            .clickable { navController.navigate("settings/about") }
-                            .padding(horizontal = 20.dp, vertical = 18.dp),
-                ) {
-                    Box(
-                        modifier =
-                            Modifier
-                                .size(50.dp)
-                                .clip(iconShape)
-                                .background(
-                                    Brush.linearGradient(listOf(colors.primary, colors.tertiary)),
-                                    iconShape,
-                                ).sonoraGlassRim(shape = iconShape, width = 0.8.dp, intensity = 0.85f),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.about_appbar),
-                            contentDescription = null,
-                            tint = colors.onPrimary,
-                            modifier = Modifier.size(30.dp),
-                        )
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold,
-                            color = colors.onPrimaryContainer,
-                        )
-                        Text(
-                            text = "${stringResource(R.string.sonora_identity)} · v${BuildConfig.VERSION_NAME}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = colors.onPrimaryContainer.copy(alpha = 0.78f),
-                        )
-                    }
-                }
+            item(key = "settings_search", contentType = "settings_search") {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text(stringResource(R.string.sonora_search_settings)) },
+                    singleLine = true,
+                    shape = MaterialTheme.shapes.extraLarge,
+                    leadingIcon = { Icon(painterResource(R.drawable.search), null) },
+                    trailingIcon = {
+                        if (query.isNotEmpty()) {
+                            IconButton(onClick = { query = "" }) {
+                                Icon(painterResource(R.drawable.close), stringResource(R.string.sonora_clear_search))
+                            }
+                        }
+                    },
+                    modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                )
             }
 
-            if (hasUpdate && !isUpdateDismissed) {
+            if (filters.isEmpty() && hasUpdate && !isUpdateDismissed) {
                 item(key = "update", contentType = "settings_banner") {
                     SettingsUpdateBanner(
                         latestVersion = latestVersionName,
@@ -254,7 +214,7 @@ fun SettingsScreen(
                 }
             }
 
-            if (shouldShowPermissionHint) {
+            if (filters.isEmpty() && shouldShowPermissionHint) {
                 item(key = "permission", contentType = "settings_banner") {
                     SettingsPermissionBanner(
                         onRequestPermission = {
@@ -277,14 +237,26 @@ fun SettingsScreen(
                 }
             }
 
-            settingsGroups.forEachIndexed { groupIndex, group ->
-                if (groupIndex > 0) {
-                    item(
-                        key = "settings_group_spacing_$groupIndex",
-                        contentType = "settings_group_spacing",
-                    ) {
-                        Spacer(modifier = Modifier.height(SettingsDimensions.SectionSpacing))
-                    }
+            if (visibleGroups.isEmpty()) {
+                item(key = "empty_settings_search") {
+                    Text(
+                        stringResource(R.string.sonora_no_settings_results),
+                        modifier = Modifier.padding(24.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            visibleGroups.forEachIndexed { groupIndex, group ->
+                item(key = "settings_group_$groupIndex", contentType = "settings_group") {
+                    Text(
+                        text = group.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.widthIn(max = 640.dp).fillMaxWidth()
+                            .padding(start = 24.dp, end = 24.dp, top = 22.dp, bottom = 8.dp)
+                            .semantics { heading() },
+                    )
                 }
 
                 itemsIndexed(
@@ -298,7 +270,8 @@ fun SettingsScreen(
                         count = group.items.size,
                         modifier =
                             Modifier
-                                .padding(horizontal = SettingsDimensions.SegmentedGroupHorizontalPadding)
+                                .widthIn(max = 640.dp)
+                                .padding(horizontal = 16.dp)
                                 .padding(
                                     bottom =
                                         if (index < group.items.lastIndex) {

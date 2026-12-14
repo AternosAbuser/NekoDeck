@@ -255,7 +255,7 @@ fun buildSettingsGroups(
 
     return listOf(
         SettingsGroup(
-            title = stringResource(R.string.settings),
+            title = stringResource(R.string.account),
             items = listOf(account, stats),
         ),
         SettingsGroup(

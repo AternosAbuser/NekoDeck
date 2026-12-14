@@ -53,6 +53,8 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -580,9 +582,13 @@ fun AppearanceSettings(navController: NavController) {
         )
     }
 
+    var selectedSection by rememberSaveable { mutableStateOf(0) }
+    val sections = listOf(R.string.theme, R.string.player, R.string.misc)
+
     Scaffold(
         topBar = {
-            TopAppBar(
+            Column {
+                TopAppBar(
                 title = { Text(stringResource(R.string.appearance)) },
                 navigationIcon = {
                     IconButton(
@@ -595,7 +601,17 @@ fun AppearanceSettings(navController: NavController) {
                         )
                     }
                 },
-            )
+                )
+                PrimaryTabRow(selectedTabIndex = selectedSection) {
+                    sections.forEachIndexed { index, title ->
+                        Tab(
+                            selected = selectedSection == index,
+                            onClick = { selectedSection = index },
+                            text = { Text(stringResource(title)) },
+                        )
+                    }
+                }
+            }
         },
     ) { innerPadding ->
         val topPadding = innerPadding.calculateTopPadding()
@@ -604,653 +620,659 @@ fun AppearanceSettings(navController: NavController) {
             Modifier
                 .padding(top = topPadding)
                 .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(androidx.compose.runtime.key(selectedSection) { rememberScrollState() })
                 .padding(bottom = SettingsDimensions.ScreenBottomPadding),
         ) {
-            SonoraStylePresetsSection(
-                currentPlayerDesign = playerDesignStyle,
-                currentPlayerBackground = playerBackground,
-                currentMiniPlayerBackground = miniPlayerBackground,
-                currentNavBarBackground = navigationBarBackground,
-                currentNavBarMode = navigationBarMode,
-                currentCustomColor = customThemeColor,
-                onApplyPreset = { preset ->
-                    onDynamicThemeChange(false)
-                    onCustomThemeColorChange(preset.accentHex)
-                    onPlayerDesignStyleChange(preset.playerDesignStyle)
-                    onPlayerBackgroundChange(preset.playerBackgroundStyle)
-                    onMiniPlayerBackgroundChange(preset.miniPlayerBackgroundStyle)
-                    onNavigationBarBackgroundChange(preset.navigationBarBackgroundStyle)
-                    onNavigationBarModeChange(preset.navigationBarMode)
-                },
-            )
-
-            PreferenceGroup(title = stringResource(R.string.theme)) {
-                item {
-                    SwitchPreference(
-                        title = { Text(stringResource(R.string.enable_dynamic_theme)) },
-                        icon = { Icon(painterResource(R.drawable.palette), null) },
-                        checked = dynamicTheme,
-                        onCheckedChange = onDynamicThemeChange,
-                    )
-                }
-
-                item(visible = dynamicTheme && Build.VERSION.SDK_INT < Build.VERSION_CODES.S && wallpaperExtractionFailed) {
-                    PreferenceEntry(
-                        title = { Text(stringResource(R.string.wallpaper_permission)) },
-                        description = stringResource(R.string.wallpaper_permission_desc),
-                        icon = { Icon(painterResource(R.drawable.storage), null) },
-                        onClick = {
-                            val intent =
-                                android.content.Intent(
-                                    android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    android.net.Uri.fromParts("package", context.packageName, null),
-                                )
-                            context.startActivity(intent)
-                        },
-                    )
-                }
-
-                item(visible = !dynamicTheme) {
-                    SwitchPreference(
-                        title = { Text(stringResource(R.string.random_theme_on_startup)) },
-                        description = stringResource(R.string.random_theme_on_startup_desc),
-                        icon = { Icon(painterResource(R.drawable.shuffle), null) },
-                        checked = randomThemeOnStartup,
-                        onCheckedChange = onRandomThemeOnStartupChange,
-                    )
-                }
-
-                item(visible = !dynamicTheme || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-                    PreferenceEntry(
-                        title = { Text(stringResource(R.string.color_palette)) },
-                        description = stringResource(R.string.customize_theme_colors),
-                        icon = { Icon(painterResource(R.drawable.format_paint), null) },
-                        onClick = { navController.navigate("settings/appearance/palette_picker") },
-                    )
-                }
-
-                item {
-                    PreferenceEntry(
-                        title = { Text(stringResource(R.string.app_icon)) },
-                        description = stringResource(R.string.app_icon_description),
-                        icon = { Icon(painterResource(R.drawable.app_icon_small), null) },
-                        onClick = { navController.navigate("settings/appearance/icon") },
-                    )
-                }
-
-                item {
-                    EnumListPreference(
-                        title = { Text(stringResource(R.string.dark_theme)) },
-                        icon = { Icon(painterResource(R.drawable.dark_mode), null) },
-                        selectedValue = darkMode,
-                        onValueSelected = onDarkModeChange,
-                        valueText = {
-                            when (it) {
-                                DarkMode.ON -> stringResource(R.string.dark_theme_on)
-                                DarkMode.OFF -> stringResource(R.string.dark_theme_off)
-                                DarkMode.AUTO -> stringResource(R.string.dark_theme_follow_system)
-                            }
-                        },
-                    )
-                }
-
-                item(visible = useDarkTheme) {
-                    SwitchPreference(
-                        title = { Text(stringResource(R.string.pure_black)) },
-                        icon = { Icon(painterResource(R.drawable.contrast), null) },
-                        checked = pureBlack,
-                        onCheckedChange = onPureBlackChange,
-                    )
-                }
-
-                item {
-                    SwitchPreference(
-                        title = { Text(stringResource(R.string.disable_blur)) },
-                        description = stringResource(R.string.disable_blur_desc),
-                        icon = { Icon(painterResource(R.drawable.blur_off), null) },
-                        checked = disableBlur,
-                        onCheckedChange = onDisableBlurChange,
-                    )
-                }
-
-                item {
-                    SwitchPreference(
-                        title = { Text(stringResource(R.string.disable_animations)) },
-                        description = stringResource(R.string.disable_animations_desc),
-                        icon = { Icon(painterResource(R.drawable.animation), null) },
-                        checked = disableAnimations,
-                        onCheckedChange = onDisableAnimationsChange,
-                    )
-                }
-
-                item {
-                    SwitchPreference(
-                        title = { Text(stringResource(R.string.force_high_refresh_rate)) },
-                        description =
-                            stringResource(
-                                R.string.max_supported_refresh_rate,
-                                supportedHighestFps.roundToInt(),
-                            ),
-                        icon = { Icon(painterResource(R.drawable.speed), null) },
-                        checked = forceHighRefreshRate,
-                        onCheckedChange = onForceHighRefreshRateChange,
-                        isEnabled = isHighRefreshRateSupported,
-                    )
-                }
-
-                item {
-                    PreferenceEntry(
-                        title = { Text(stringResource(R.string.blur_intensity)) },
-                        description = stringResource(R.string.blur_intensity_value, blurRadius.roundToInt()),
-                        icon = { Icon(painterResource(R.drawable.blur_on), null) },
-                        isEnabled = !disableBlur,
-                        content = {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Slider(
-                                value = blurRadius,
-                                onValueChange = onBlurRadiusChange,
-                                valueRange = 0f..64f,
-                                steps = 63,
-                                enabled = !disableBlur,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        },
-                    )
-                }
-
-                item {
-                    SwitchPreference(
-                        title = { Text(stringResource(R.string.album_backdrop)) },
-                        description = stringResource(R.string.album_backdrop_desc),
-                        icon = { Icon(painterResource(R.drawable.blur_on), null) },
-                        checked = backdropEnabled,
-                        onCheckedChange = onBackdropEnabledChange,
-                    )
-                }
-
-                item {
-                    PreferenceEntry(
-                        title = { Text(stringResource(R.string.backdrop_blur_amount)) },
-                        description = stringResource(R.string.backdrop_blur_amount_value, backdropBlurAmount),
-                        icon = { Icon(painterResource(R.drawable.blur_on), null) },
-                        isEnabled = backdropEnabled,
-                        content = {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Slider(
-                                value = backdropBlurAmount.toFloat(),
-                                onValueChange = { onBackdropBlurAmountChange(it.roundToInt()) },
-                                valueRange = 0f..100f,
-                                steps = 19,
-                                enabled = backdropEnabled,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        },
-                    )
-                }
-
-                item {
-                    EnumListPreference(
-                        title = { Text(stringResource(R.string.font_preference)) },
-                        description = stringResource(R.string.font_preference_desc),
-                        icon = { Icon(painterResource(R.drawable.text_fields), null) },
-                        selectedValue = fontPreference,
-                        onValueSelected = onFontPreferenceSelected,
-                        valueText = {
-                            when (it) {
-                                AppFontPreference.DEFAULT -> stringResource(R.string.font_preference_default)
-                                AppFontPreference.SYSTEM -> stringResource(R.string.font_preference_system)
-                                AppFontPreference.CUSTOM -> stringResource(R.string.font_preference_custom)
-                            }
-                        },
-                    )
-                }
-
-                item(visible = fontPreference == AppFontPreference.CUSTOM) {
-                    val customFontDescription =
-                        if (customFontName.isNotBlank()) {
-                            customFontName
-                        } else if (customFontUri.isBlank()) {
-                            stringResource(R.string.custom_font_desc)
-                        } else {
-                            customFontUri
-                        }
-                    PreferenceEntry(
-                        title = { Text(stringResource(R.string.custom_font)) },
-                        description = customFontDescription,
-                        icon = { Icon(painterResource(R.drawable.text_fields), null) },
-                        onClick = pickCustomFont,
-                    )
-                }
-            }
-
-            PreferenceGroup(title = stringResource(R.string.player)) {
-                item {
-                    EnumListPreference(
-                        title = { Text(stringResource(R.string.player_design_style)) },
-                        icon = { Icon(painterResource(R.drawable.palette), null) },
-                        selectedValue = playerDesignStyle,
-                        onValueSelected = onPlayerDesignStyleChange,
-                        valueText = {
-                            when (it) {
-                                PlayerDesignStyle.V1 -> stringResource(R.string.player_design_v1)
-                                PlayerDesignStyle.V2 -> stringResource(R.string.player_design_v2)
-                                PlayerDesignStyle.V3 -> stringResource(R.string.player_design_v3)
-                                PlayerDesignStyle.V4 -> stringResource(R.string.player_design_v4)
-                                PlayerDesignStyle.V5 -> stringResource(R.string.player_design_v5)
-                                PlayerDesignStyle.V6 -> stringResource(R.string.player_design_v6)
-                                PlayerDesignStyle.V7 -> stringResource(R.string.player_design_v7)
-                                PlayerDesignStyle.V8 -> stringResource(R.string.player_design_v8)
-                                PlayerDesignStyle.V9 -> stringResource(R.string.player_design_v9)
-                                PlayerDesignStyle.V10 -> stringResource(R.string.player_design_v10)
-                            }
-                        },
-                    )
-                }
-
-                item {
-                    SwitchPreference(
-                        title = { Text(stringResource(R.string.show_player_volume_bar)) },
-                        description =
-                            if (isVolumeBarSupported) {
-                                null
-                            } else {
-                                stringResource(R.string.player_volume_bar_v7_v8_only)
-                            },
-                        icon = { Icon(painterResource(R.drawable.volume_up), null) },
-                        checked = showPlayerVolumeBar,
-                        onCheckedChange = onShowPlayerVolumeBarChange,
-                        isEnabled = isVolumeBarSupported,
-                    )
-                }
-
-                item {
-                    EnumListPreference(
-                        title = { Text(stringResource(R.string.player_background_style)) },
-                        description =
-                            if (isPlayerStyleCustomizationEnabled) {
-                                null
-                            } else {
-                                stringResource(R.string.player_background_style_v8_v9_desc)
-                            },
-                        icon = { Icon(painterResource(R.drawable.gradient), null) },
-                        selectedValue = playerBackground,
-                        onValueSelected = { selectedBackground ->
-                            onPlayerBackgroundChange(selectedBackground)
-                            when {
-                                selectedBackground == PlayerBackgroundStyle.CUSTOM -> {
-                                    onLyricsBackgroundChange(LyricsBackgroundStyle.CUSTOM)
-                                }
-
-                                configuredLyricsBackground == LyricsBackgroundStyle.CUSTOM -> {
-                                    onLyricsBackgroundChange(LyricsBackgroundStyle.DEFAULT)
-                                }
-                            }
-                        },
-                        isEnabled = isPlayerStyleCustomizationEnabled,
-                        valueText = {
-                            when (it) {
-                                PlayerBackgroundStyle.DEFAULT -> stringResource(R.string.follow_theme)
-                                PlayerBackgroundStyle.GRADIENT -> stringResource(R.string.gradient)
-                                PlayerBackgroundStyle.CUSTOM -> stringResource(R.string.custom)
-                                PlayerBackgroundStyle.BLUR -> stringResource(R.string.player_background_blur)
-                                PlayerBackgroundStyle.COLORING -> stringResource(R.string.coloring)
-                                PlayerBackgroundStyle.BLUR_GRADIENT -> stringResource(R.string.blur_gradient)
-                                PlayerBackgroundStyle.GLOW -> stringResource(R.string.glow)
-                                PlayerBackgroundStyle.GLOW_ANIMATED -> "Glow Animated"
-                            }
-                        },
-                    )
-                }
-
-                item {
-                    ListPreference(
-                        title = { Text(stringResource(R.string.lyrics_background_style)) },
-                        icon = { Icon(painterResource(R.drawable.lyrics), null) },
-                        selectedValue = lyricsBackground,
-                        values = availableLyricsBackgroundStyles,
-                        onValueSelected = onLyricsBackgroundChange,
-                        isEnabled = playerBackground != PlayerBackgroundStyle.CUSTOM,
-                        valueText = {
-                            when (it) {
-                                LyricsBackgroundStyle.DEFAULT -> stringResource(R.string.lyrics_background_default)
-                                LyricsBackgroundStyle.FOLLOW_THEME -> stringResource(R.string.follow_theme)
-                                LyricsBackgroundStyle.COLORING -> stringResource(R.string.coloring)
-                                LyricsBackgroundStyle.CUSTOM -> stringResource(R.string.custom)
-                            }
-                        },
-                    )
-                }
-
-                item(visible = playerBackground == PlayerBackgroundStyle.CUSTOM) {
-                    PreferenceEntry(
-                        title = { Text(stringResource(R.string.customized_background)) },
-                        icon = { Icon(painterResource(R.drawable.image), null) },
-                        onClick = { navController.navigate("customize_background") },
-                    )
-                }
-
-                item {
-                    EnumListPreference(
-                        title = { Text(stringResource(R.string.mini_player_background_style)) },
-                        icon = { Icon(painterResource(R.drawable.gradient), null) },
-                        selectedValue = miniPlayerBackground,
-                        onValueSelected = onMiniPlayerBackgroundSelected,
-                        valueText = {
-                            when (it) {
-                                MiniPlayerBackgroundStyle.THEME -> stringResource(R.string.follow_theme)
-                                MiniPlayerBackgroundStyle.GRADIENT -> stringResource(R.string.gradient)
-                                MiniPlayerBackgroundStyle.GLOW -> stringResource(R.string.glow)
-                                MiniPlayerBackgroundStyle.ACRYLIC -> stringResource(R.string.acrylic)
-                                MiniPlayerBackgroundStyle.BLUR -> stringResource(R.string.blur)
-                                MiniPlayerBackgroundStyle.GLASS -> stringResource(R.string.glass)
-                            }
-                        },
-                    )
-                }
-
-                item {
-                    EnumListPreference(
-                        title = { Text(stringResource(R.string.navigation_bar_background_style)) },
-                        icon = { Icon(painterResource(R.drawable.gradient), null) },
-                        selectedValue = navigationBarBackground,
-                        isEnabled = navigationBarMode != NavigationBarMode.APPLE_MUSIC,
-                        description = if (navigationBarMode == NavigationBarMode.APPLE_MUSIC) {
-                            stringResource(R.string.navigation_bar_background_apple_music)
-                        } else {
-                            null
-                        },
-                        onValueSelected = onNavigationBarBackgroundSelected,
-                        valueText = {
-                            when (it) {
-                                NavigationBarBackgroundStyle.THEME -> stringResource(R.string.follow_theme)
-                                NavigationBarBackgroundStyle.BLUR -> stringResource(R.string.blur)
-                                NavigationBarBackgroundStyle.ACRYLIC -> stringResource(R.string.acrylic)
-                                NavigationBarBackgroundStyle.GLASS -> stringResource(R.string.glass)
-                            }
-                        },
-                    )
-                }
-
-                item {
-                    EnumListPreference(
-                        title = { Text(stringResource(R.string.navigation_bar_mode)) },
-                        icon = { Icon(painterResource(R.drawable.palette), null) },
-                        selectedValue = navigationBarMode,
-                        onValueSelected = onNavigationBarModeChange,
-                        valueText = {
-                            when (it) {
-                                NavigationBarMode.CONNECTED -> stringResource(R.string.navigation_bar_mode_connected)
-                                NavigationBarMode.STANDALONE -> stringResource(R.string.navigation_bar_mode_standalone)
-                                NavigationBarMode.APPLE_MUSIC -> stringResource(R.string.navigation_bar_mode_apple_music)
-                            }
-                        },
-                    )
-                }
-
-                item {
-                    SwitchPreference(
-                        title = { Text(stringResource(R.string.hide_player_thumbnail)) },
-                        description = stringResource(R.string.hide_player_thumbnail_desc),
-                        icon = { Icon(painterResource(R.drawable.hide_image), null) },
-                        checked = hidePlayerThumbnail,
-                        onCheckedChange = onHidePlayerThumbnailChange,
-                    )
-                }
-
-                item {
-                    ThumbnailCornerRadiusSelectorButton(
-                        onRadiusSelected = {},
-                    )
-                }
-
-                item {
-                    SwitchPreference(
-                        title = { Text(stringResource(R.string.crop_thumbnail_to_square)) },
-                        description = stringResource(R.string.crop_thumbnail_to_square_desc),
-                        icon = { Icon(painterResource(R.drawable.image), null) },
-                        checked = cropThumbnailToSquare,
-                        onCheckedChange = onCropThumbnailToSquareChange,
-                    )
-                }
-
-                item {
-                    PreferenceEntry(
-                        title = { Text(stringResource(R.string.aod_customize_title)) },
-                        description = stringResource(R.string.aod_customize_entry_desc),
-                        icon = { Icon(painterResource(R.drawable.bedtime), null) },
-                        onClick = { navController.navigate("settings/appearance/aod_customized") },
-                    )
-                }
-
-                item {
-                    EnumListPreference(
-                        title = { Text(stringResource(R.string.player_buttons_style)) },
-                        description =
-                            if (isPlayerStyleCustomizationEnabled) {
-                                null
-                            } else {
-                                stringResource(R.string.player_background_style_v8_v9_desc)
-                            },
-                        icon = { Icon(painterResource(R.drawable.palette), null) },
-                        selectedValue = playerButtonsStyle,
-                        onValueSelected = onPlayerButtonsStyleChange,
-                        isEnabled = isPlayerStyleCustomizationEnabled,
-                        valueText = {
-                            when (it) {
-                                PlayerButtonsStyle.DEFAULT -> stringResource(R.string.default_style)
-                                PlayerButtonsStyle.SECONDARY -> stringResource(R.string.secondary_color_style)
-                            }
-                        },
-                    )
-                }
-
-                item {
-                    PreferenceEntry(
-                        title = { Text(stringResource(R.string.player_slider_style)) },
-                        description = sliderStyleLabel(sliderStyle),
-                        icon = { Icon(painterResource(R.drawable.sliders), null) },
-                        onClick = {
-                            showSliderOptionDialog = true
-                        },
-                        isEnabled = isPlayerStyleCustomizationEnabled,
-                    )
-                }
-
-                item {
-                    SwitchPreference(
-                        title = { Text(stringResource(R.string.enable_swipe_thumbnail)) },
-                        icon = { Icon(painterResource(R.drawable.swipe), null) },
-                        checked = swipeThumbnail,
-                        onCheckedChange = onSwipeThumbnailChange,
-                    )
-                }
-
-                item(visible = swipeThumbnail) {
-                    var showSensitivityDialog by rememberSaveable { mutableStateOf(false) }
-
-                    if (showSensitivityDialog) {
-                        var tempSensitivity by remember { mutableFloatStateOf(swipeSensitivity) }
-
-                        DefaultDialog(
-                            onDismiss = {
-                                tempSensitivity = swipeSensitivity
-                                showSensitivityDialog = false
-                            },
-                            buttons = {
-                                TextButton(
-                                    onClick = {
-                                        tempSensitivity = 0.73f
-                                    },
-                                    shapes = ButtonDefaults.shapes(),
-                                ) {
-                                    Text(stringResource(R.string.reset))
-                                }
-
-                                Spacer(modifier = Modifier.weight(1f))
-
-                                TextButton(
-                                    onClick = {
-                                        tempSensitivity = swipeSensitivity
-                                        showSensitivityDialog = false
-                                    },
-                                    shapes = ButtonDefaults.shapes(),
-                                ) {
-                                    Text(stringResource(android.R.string.cancel))
-                                }
-                                TextButton(
-                                    onClick = {
-                                        onSwipeSensitivityChange(tempSensitivity)
-                                        showSensitivityDialog = false
-                                    },
-                                    shapes = ButtonDefaults.shapes(),
-                                ) {
-                                    Text(stringResource(android.R.string.ok))
-                                }
-                            },
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                modifier = Modifier.padding(16.dp),
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.swipe_sensitivity),
-                                    style = MaterialTheme.typography.headlineSmall,
-                                    modifier = Modifier.padding(bottom = 16.dp),
-                                )
-
-                                Text(
-                                    text = stringResource(R.string.sensitivity_percentage, (tempSensitivity * 100).roundToInt()),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    modifier = Modifier.padding(bottom = 16.dp),
-                                )
-
-                                Slider(
-                                    value = tempSensitivity,
-                                    onValueChange = { tempSensitivity = it },
-                                    valueRange = 0f..1f,
-                                    modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-                        }
+            if (selectedSection == 0) {
+                PreferenceGroup {
+                    item {
+                        SwitchPreference(
+                            title = { Text(stringResource(R.string.enable_dynamic_theme)) },
+                            icon = { Icon(painterResource(R.drawable.palette), null) },
+                            checked = dynamicTheme,
+                            onCheckedChange = onDynamicThemeChange,
+                        )
                     }
 
-                    PreferenceEntry(
-                        title = { Text(stringResource(R.string.swipe_sensitivity)) },
-                        description = stringResource(R.string.sensitivity_percentage, (swipeSensitivity * 100).roundToInt()),
-                        icon = { Icon(painterResource(R.drawable.tune), null) },
-                        onClick = { showSensitivityDialog = true },
-                    )
+                    item(visible = dynamicTheme && Build.VERSION.SDK_INT < Build.VERSION_CODES.S && wallpaperExtractionFailed) {
+                        PreferenceEntry(
+                            title = { Text(stringResource(R.string.wallpaper_permission)) },
+                            description = stringResource(R.string.wallpaper_permission_desc),
+                            icon = { Icon(painterResource(R.drawable.storage), null) },
+                            onClick = {
+                                val intent =
+                                    android.content.Intent(
+                                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                        android.net.Uri.fromParts("package", context.packageName, null),
+                                    )
+                                context.startActivity(intent)
+                            },
+                        )
+                    }
+
+                    item(visible = !dynamicTheme) {
+                        SwitchPreference(
+                            title = { Text(stringResource(R.string.random_theme_on_startup)) },
+                            description = stringResource(R.string.random_theme_on_startup_desc),
+                            icon = { Icon(painterResource(R.drawable.shuffle), null) },
+                            checked = randomThemeOnStartup,
+                            onCheckedChange = onRandomThemeOnStartupChange,
+                        )
+                    }
+
+                    item(visible = !dynamicTheme || Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                        PreferenceEntry(
+                            title = { Text(stringResource(R.string.color_palette)) },
+                            description = stringResource(R.string.customize_theme_colors),
+                            icon = { Icon(painterResource(R.drawable.format_paint), null) },
+                            onClick = { navController.navigate("settings/appearance/palette_picker") },
+                        )
+                    }
+
+                    item {
+                        PreferenceEntry(
+                            title = { Text(stringResource(R.string.app_icon)) },
+                            description = stringResource(R.string.app_icon_description),
+                            icon = { Icon(painterResource(R.drawable.app_icon_small), null) },
+                            onClick = { navController.navigate("settings/appearance/icon") },
+                        )
+                    }
+
+                    item {
+                        EnumListPreference(
+                            title = { Text(stringResource(R.string.dark_theme)) },
+                            icon = { Icon(painterResource(R.drawable.dark_mode), null) },
+                            selectedValue = darkMode,
+                            onValueSelected = onDarkModeChange,
+                            valueText = {
+                                when (it) {
+                                    DarkMode.ON -> stringResource(R.string.dark_theme_on)
+                                    DarkMode.OFF -> stringResource(R.string.dark_theme_off)
+                                    DarkMode.AUTO -> stringResource(R.string.dark_theme_follow_system)
+                                }
+                            },
+                        )
+                    }
+
+                    item(visible = useDarkTheme) {
+                        SwitchPreference(
+                            title = { Text(stringResource(R.string.pure_black)) },
+                            icon = { Icon(painterResource(R.drawable.contrast), null) },
+                            checked = pureBlack,
+                            onCheckedChange = onPureBlackChange,
+                        )
+                    }
+
+                    item {
+                        SwitchPreference(
+                            title = { Text(stringResource(R.string.disable_blur)) },
+                            description = stringResource(R.string.disable_blur_desc),
+                            icon = { Icon(painterResource(R.drawable.blur_off), null) },
+                            checked = disableBlur,
+                            onCheckedChange = onDisableBlurChange,
+                        )
+                    }
+
+                    item {
+                        SwitchPreference(
+                            title = { Text(stringResource(R.string.disable_animations)) },
+                            description = stringResource(R.string.disable_animations_desc),
+                            icon = { Icon(painterResource(R.drawable.animation), null) },
+                            checked = disableAnimations,
+                            onCheckedChange = onDisableAnimationsChange,
+                        )
+                    }
+
+                    item {
+                        SwitchPreference(
+                            title = { Text(stringResource(R.string.force_high_refresh_rate)) },
+                            description =
+                                stringResource(
+                                    R.string.max_supported_refresh_rate,
+                                    supportedHighestFps.roundToInt(),
+                                ),
+                            icon = { Icon(painterResource(R.drawable.speed), null) },
+                            checked = forceHighRefreshRate,
+                            onCheckedChange = onForceHighRefreshRateChange,
+                            isEnabled = isHighRefreshRateSupported,
+                        )
+                    }
+
+                    item {
+                        PreferenceEntry(
+                            title = { Text(stringResource(R.string.blur_intensity)) },
+                            description = stringResource(R.string.blur_intensity_value, blurRadius.roundToInt()),
+                            icon = { Icon(painterResource(R.drawable.blur_on), null) },
+                            isEnabled = !disableBlur,
+                            content = {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Slider(
+                                    value = blurRadius,
+                                    onValueChange = onBlurRadiusChange,
+                                    valueRange = 0f..64f,
+                                    steps = 63,
+                                    enabled = !disableBlur,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            },
+                        )
+                    }
+
+                    item {
+                        SwitchPreference(
+                            title = { Text(stringResource(R.string.album_backdrop)) },
+                            description = stringResource(R.string.album_backdrop_desc),
+                            icon = { Icon(painterResource(R.drawable.blur_on), null) },
+                            checked = backdropEnabled,
+                            onCheckedChange = onBackdropEnabledChange,
+                        )
+                    }
+
+                    item {
+                        PreferenceEntry(
+                            title = { Text(stringResource(R.string.backdrop_blur_amount)) },
+                            description = stringResource(R.string.backdrop_blur_amount_value, backdropBlurAmount),
+                            icon = { Icon(painterResource(R.drawable.blur_on), null) },
+                            isEnabled = backdropEnabled,
+                            content = {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                Slider(
+                                    value = backdropBlurAmount.toFloat(),
+                                    onValueChange = { onBackdropBlurAmountChange(it.roundToInt()) },
+                                    valueRange = 0f..100f,
+                                    steps = 19,
+                                    enabled = backdropEnabled,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            },
+                        )
+                    }
+
+                    item {
+                        EnumListPreference(
+                            title = { Text(stringResource(R.string.font_preference)) },
+                            description = stringResource(R.string.font_preference_desc),
+                            icon = { Icon(painterResource(R.drawable.text_fields), null) },
+                            selectedValue = fontPreference,
+                            onValueSelected = onFontPreferenceSelected,
+                            valueText = {
+                                when (it) {
+                                    AppFontPreference.DEFAULT -> stringResource(R.string.font_preference_default)
+                                    AppFontPreference.SYSTEM -> stringResource(R.string.font_preference_system)
+                                    AppFontPreference.CUSTOM -> stringResource(R.string.font_preference_custom)
+                                }
+                            },
+                        )
+                    }
+
+                    item(visible = fontPreference == AppFontPreference.CUSTOM) {
+                        val customFontDescription =
+                            if (customFontName.isNotBlank()) {
+                                customFontName
+                            } else if (customFontUri.isBlank()) {
+                                stringResource(R.string.custom_font_desc)
+                            } else {
+                                customFontUri
+                            }
+                        PreferenceEntry(
+                            title = { Text(stringResource(R.string.custom_font)) },
+                            description = customFontDescription,
+                            icon = { Icon(painterResource(R.drawable.text_fields), null) },
+                            onClick = pickCustomFont,
+                        )
+                    }
+                }
+
+                SonoraStylePresetsSection(
+                    currentPlayerDesign = playerDesignStyle,
+                    currentPlayerBackground = playerBackground,
+                    currentMiniPlayerBackground = miniPlayerBackground,
+                    currentNavBarBackground = navigationBarBackground,
+                    currentNavBarMode = navigationBarMode,
+                    currentCustomColor = customThemeColor,
+                    onApplyPreset = { preset ->
+                        onDynamicThemeChange(false)
+                        onCustomThemeColorChange(preset.accentHex)
+                        onPlayerDesignStyleChange(preset.playerDesignStyle)
+                        onPlayerBackgroundChange(preset.playerBackgroundStyle)
+                        onMiniPlayerBackgroundChange(preset.miniPlayerBackgroundStyle)
+                        onNavigationBarBackgroundChange(preset.navigationBarBackgroundStyle)
+                        onNavigationBarModeChange(preset.navigationBarMode)
+                    },
+                )
+            }
+
+            if (selectedSection == 1) {
+                PreferenceGroup {
+                    item {
+                        EnumListPreference(
+                            title = { Text(stringResource(R.string.player_design_style)) },
+                            icon = { Icon(painterResource(R.drawable.palette), null) },
+                            selectedValue = playerDesignStyle,
+                            onValueSelected = onPlayerDesignStyleChange,
+                            valueText = {
+                                when (it) {
+                                    PlayerDesignStyle.V1 -> stringResource(R.string.player_design_v1)
+                                    PlayerDesignStyle.V2 -> stringResource(R.string.player_design_v2)
+                                    PlayerDesignStyle.V3 -> stringResource(R.string.player_design_v3)
+                                    PlayerDesignStyle.V4 -> stringResource(R.string.player_design_v4)
+                                    PlayerDesignStyle.V5 -> stringResource(R.string.player_design_v5)
+                                    PlayerDesignStyle.V6 -> stringResource(R.string.player_design_v6)
+                                    PlayerDesignStyle.V7 -> stringResource(R.string.player_design_v7)
+                                    PlayerDesignStyle.V8 -> stringResource(R.string.player_design_v8)
+                                    PlayerDesignStyle.V9 -> stringResource(R.string.player_design_v9)
+                                    PlayerDesignStyle.V10 -> stringResource(R.string.player_design_v10)
+                                }
+                            },
+                        )
+                    }
+
+                    item {
+                        SwitchPreference(
+                            title = { Text(stringResource(R.string.show_player_volume_bar)) },
+                            description =
+                                if (isVolumeBarSupported) {
+                                    null
+                                } else {
+                                    stringResource(R.string.player_volume_bar_v7_v8_only)
+                                },
+                            icon = { Icon(painterResource(R.drawable.volume_up), null) },
+                            checked = showPlayerVolumeBar,
+                            onCheckedChange = onShowPlayerVolumeBarChange,
+                            isEnabled = isVolumeBarSupported,
+                        )
+                    }
+
+                    item {
+                        EnumListPreference(
+                            title = { Text(stringResource(R.string.player_background_style)) },
+                            description =
+                                if (isPlayerStyleCustomizationEnabled) {
+                                    null
+                                } else {
+                                    stringResource(R.string.player_background_style_v8_v9_desc)
+                                },
+                            icon = { Icon(painterResource(R.drawable.gradient), null) },
+                            selectedValue = playerBackground,
+                            onValueSelected = { selectedBackground ->
+                                onPlayerBackgroundChange(selectedBackground)
+                                when {
+                                    selectedBackground == PlayerBackgroundStyle.CUSTOM -> {
+                                        onLyricsBackgroundChange(LyricsBackgroundStyle.CUSTOM)
+                                    }
+
+                                    configuredLyricsBackground == LyricsBackgroundStyle.CUSTOM -> {
+                                        onLyricsBackgroundChange(LyricsBackgroundStyle.DEFAULT)
+                                    }
+                                }
+                            },
+                            isEnabled = isPlayerStyleCustomizationEnabled,
+                            valueText = {
+                                when (it) {
+                                    PlayerBackgroundStyle.DEFAULT -> stringResource(R.string.follow_theme)
+                                    PlayerBackgroundStyle.GRADIENT -> stringResource(R.string.gradient)
+                                    PlayerBackgroundStyle.CUSTOM -> stringResource(R.string.custom)
+                                    PlayerBackgroundStyle.BLUR -> stringResource(R.string.player_background_blur)
+                                    PlayerBackgroundStyle.COLORING -> stringResource(R.string.coloring)
+                                    PlayerBackgroundStyle.BLUR_GRADIENT -> stringResource(R.string.blur_gradient)
+                                    PlayerBackgroundStyle.GLOW -> stringResource(R.string.glow)
+                                    PlayerBackgroundStyle.GLOW_ANIMATED -> "Glow Animated"
+                                }
+                            },
+                        )
+                    }
+
+                    item {
+                        ListPreference(
+                            title = { Text(stringResource(R.string.lyrics_background_style)) },
+                            icon = { Icon(painterResource(R.drawable.lyrics), null) },
+                            selectedValue = lyricsBackground,
+                            values = availableLyricsBackgroundStyles,
+                            onValueSelected = onLyricsBackgroundChange,
+                            isEnabled = playerBackground != PlayerBackgroundStyle.CUSTOM,
+                            valueText = {
+                                when (it) {
+                                    LyricsBackgroundStyle.DEFAULT -> stringResource(R.string.lyrics_background_default)
+                                    LyricsBackgroundStyle.FOLLOW_THEME -> stringResource(R.string.follow_theme)
+                                    LyricsBackgroundStyle.COLORING -> stringResource(R.string.coloring)
+                                    LyricsBackgroundStyle.CUSTOM -> stringResource(R.string.custom)
+                                }
+                            },
+                        )
+                    }
+
+                    item(visible = playerBackground == PlayerBackgroundStyle.CUSTOM) {
+                        PreferenceEntry(
+                            title = { Text(stringResource(R.string.customized_background)) },
+                            icon = { Icon(painterResource(R.drawable.image), null) },
+                            onClick = { navController.navigate("customize_background") },
+                        )
+                    }
+
+                    item {
+                        EnumListPreference(
+                            title = { Text(stringResource(R.string.mini_player_background_style)) },
+                            icon = { Icon(painterResource(R.drawable.gradient), null) },
+                            selectedValue = miniPlayerBackground,
+                            onValueSelected = onMiniPlayerBackgroundSelected,
+                            valueText = {
+                                when (it) {
+                                    MiniPlayerBackgroundStyle.THEME -> stringResource(R.string.follow_theme)
+                                    MiniPlayerBackgroundStyle.GRADIENT -> stringResource(R.string.gradient)
+                                    MiniPlayerBackgroundStyle.GLOW -> stringResource(R.string.glow)
+                                    MiniPlayerBackgroundStyle.ACRYLIC -> stringResource(R.string.acrylic)
+                                    MiniPlayerBackgroundStyle.BLUR -> stringResource(R.string.blur)
+                                    MiniPlayerBackgroundStyle.GLASS -> stringResource(R.string.glass)
+                                }
+                            },
+                        )
+                    }
+
+                    item {
+                        EnumListPreference(
+                            title = { Text(stringResource(R.string.navigation_bar_background_style)) },
+                            icon = { Icon(painterResource(R.drawable.gradient), null) },
+                            selectedValue = navigationBarBackground,
+                            isEnabled = navigationBarMode != NavigationBarMode.APPLE_MUSIC,
+                            description = if (navigationBarMode == NavigationBarMode.APPLE_MUSIC) {
+                                stringResource(R.string.navigation_bar_background_apple_music)
+                            } else {
+                                null
+                            },
+                            onValueSelected = onNavigationBarBackgroundSelected,
+                            valueText = {
+                                when (it) {
+                                    NavigationBarBackgroundStyle.THEME -> stringResource(R.string.follow_theme)
+                                    NavigationBarBackgroundStyle.BLUR -> stringResource(R.string.blur)
+                                    NavigationBarBackgroundStyle.ACRYLIC -> stringResource(R.string.acrylic)
+                                    NavigationBarBackgroundStyle.GLASS -> stringResource(R.string.glass)
+                                }
+                            },
+                        )
+                    }
+
+                    item {
+                        EnumListPreference(
+                            title = { Text(stringResource(R.string.navigation_bar_mode)) },
+                            icon = { Icon(painterResource(R.drawable.palette), null) },
+                            selectedValue = navigationBarMode,
+                            onValueSelected = onNavigationBarModeChange,
+                            valueText = {
+                                when (it) {
+                                    NavigationBarMode.CONNECTED -> stringResource(R.string.navigation_bar_mode_connected)
+                                    NavigationBarMode.STANDALONE -> stringResource(R.string.navigation_bar_mode_standalone)
+                                    NavigationBarMode.APPLE_MUSIC -> stringResource(R.string.navigation_bar_mode_apple_music)
+                                }
+                            },
+                        )
+                    }
+
+                    item {
+                        SwitchPreference(
+                            title = { Text(stringResource(R.string.hide_player_thumbnail)) },
+                            description = stringResource(R.string.hide_player_thumbnail_desc),
+                            icon = { Icon(painterResource(R.drawable.hide_image), null) },
+                            checked = hidePlayerThumbnail,
+                            onCheckedChange = onHidePlayerThumbnailChange,
+                        )
+                    }
+
+                    item {
+                        ThumbnailCornerRadiusSelectorButton(
+                            onRadiusSelected = {},
+                        )
+                    }
+
+                    item {
+                        SwitchPreference(
+                            title = { Text(stringResource(R.string.crop_thumbnail_to_square)) },
+                            description = stringResource(R.string.crop_thumbnail_to_square_desc),
+                            icon = { Icon(painterResource(R.drawable.image), null) },
+                            checked = cropThumbnailToSquare,
+                            onCheckedChange = onCropThumbnailToSquareChange,
+                        )
+                    }
+
+                    item {
+                        PreferenceEntry(
+                            title = { Text(stringResource(R.string.aod_customize_title)) },
+                            description = stringResource(R.string.aod_customize_entry_desc),
+                            icon = { Icon(painterResource(R.drawable.bedtime), null) },
+                            onClick = { navController.navigate("settings/appearance/aod_customized") },
+                        )
+                    }
+
+                    item {
+                        EnumListPreference(
+                            title = { Text(stringResource(R.string.player_buttons_style)) },
+                            description =
+                                if (isPlayerStyleCustomizationEnabled) {
+                                    null
+                                } else {
+                                    stringResource(R.string.player_background_style_v8_v9_desc)
+                                },
+                            icon = { Icon(painterResource(R.drawable.palette), null) },
+                            selectedValue = playerButtonsStyle,
+                            onValueSelected = onPlayerButtonsStyleChange,
+                            isEnabled = isPlayerStyleCustomizationEnabled,
+                            valueText = {
+                                when (it) {
+                                    PlayerButtonsStyle.DEFAULT -> stringResource(R.string.default_style)
+                                    PlayerButtonsStyle.SECONDARY -> stringResource(R.string.secondary_color_style)
+                                }
+                            },
+                        )
+                    }
+
+                    item {
+                        PreferenceEntry(
+                            title = { Text(stringResource(R.string.player_slider_style)) },
+                            description = sliderStyleLabel(sliderStyle),
+                            icon = { Icon(painterResource(R.drawable.sliders), null) },
+                            onClick = {
+                                showSliderOptionDialog = true
+                            },
+                            isEnabled = isPlayerStyleCustomizationEnabled,
+                        )
+                    }
+
+                    item {
+                        SwitchPreference(
+                            title = { Text(stringResource(R.string.enable_swipe_thumbnail)) },
+                            icon = { Icon(painterResource(R.drawable.swipe), null) },
+                            checked = swipeThumbnail,
+                            onCheckedChange = onSwipeThumbnailChange,
+                        )
+                    }
+
+                    item(visible = swipeThumbnail) {
+                        var showSensitivityDialog by rememberSaveable { mutableStateOf(false) }
+
+                        if (showSensitivityDialog) {
+                            var tempSensitivity by remember { mutableFloatStateOf(swipeSensitivity) }
+
+                            DefaultDialog(
+                                onDismiss = {
+                                    tempSensitivity = swipeSensitivity
+                                    showSensitivityDialog = false
+                                },
+                                buttons = {
+                                    TextButton(
+                                        onClick = {
+                                            tempSensitivity = 0.73f
+                                        },
+                                        shapes = ButtonDefaults.shapes(),
+                                    ) {
+                                        Text(stringResource(R.string.reset))
+                                    }
+
+                                    Spacer(modifier = Modifier.weight(1f))
+
+                                    TextButton(
+                                        onClick = {
+                                            tempSensitivity = swipeSensitivity
+                                            showSensitivityDialog = false
+                                        },
+                                        shapes = ButtonDefaults.shapes(),
+                                    ) {
+                                        Text(stringResource(android.R.string.cancel))
+                                    }
+                                    TextButton(
+                                        onClick = {
+                                            onSwipeSensitivityChange(tempSensitivity)
+                                            showSensitivityDialog = false
+                                        },
+                                        shapes = ButtonDefaults.shapes(),
+                                    ) {
+                                        Text(stringResource(android.R.string.ok))
+                                    }
+                                },
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    modifier = Modifier.padding(16.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.swipe_sensitivity),
+                                        style = MaterialTheme.typography.headlineSmall,
+                                        modifier = Modifier.padding(bottom = 16.dp),
+                                    )
+
+                                    Text(
+                                        text = stringResource(R.string.sensitivity_percentage, (tempSensitivity * 100).roundToInt()),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        modifier = Modifier.padding(bottom = 16.dp),
+                                    )
+
+                                    Slider(
+                                        value = tempSensitivity,
+                                        onValueChange = { tempSensitivity = it },
+                                        valueRange = 0f..1f,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                            }
+                        }
+
+                        PreferenceEntry(
+                            title = { Text(stringResource(R.string.swipe_sensitivity)) },
+                            description = stringResource(R.string.sensitivity_percentage, (swipeSensitivity * 100).roundToInt()),
+                            icon = { Icon(painterResource(R.drawable.tune), null) },
+                            onClick = { showSensitivityDialog = true },
+                        )
+                    }
                 }
             }
 
-            PreferenceGroup(title = stringResource(R.string.misc)) {
-                item {
-                    EnumListPreference(
-                        title = { Text(stringResource(R.string.quick_picks_display_mode)) },
-                        icon = { Icon(painterResource(R.drawable.grid_view), null) },
-                        selectedValue = quickPicksDisplayMode,
-                        onValueSelected = onQuickPicksDisplayModeChange,
-                        valueText = {
-                            when (it) {
-                                QuickPicksDisplayMode.CARD -> stringResource(R.string.quick_picks_display_mode_card)
-                                QuickPicksDisplayMode.LIST -> stringResource(R.string.quick_picks_display_mode_list)
-                            }
-                        },
-                    )
-                }
+            if (selectedSection == 2) {
+                PreferenceGroup {
+                    item {
+                        EnumListPreference(
+                            title = { Text(stringResource(R.string.quick_picks_display_mode)) },
+                            icon = { Icon(painterResource(R.drawable.grid_view), null) },
+                            selectedValue = quickPicksDisplayMode,
+                            onValueSelected = onQuickPicksDisplayModeChange,
+                            valueText = {
+                                when (it) {
+                                    QuickPicksDisplayMode.CARD -> stringResource(R.string.quick_picks_display_mode_card)
+                                    QuickPicksDisplayMode.LIST -> stringResource(R.string.quick_picks_display_mode_list)
+                                }
+                            },
+                        )
+                    }
 
-                item {
-                    EnumListPreference(
-                        title = { Text(stringResource(R.string.default_open_tab)) },
-                        icon = { Icon(painterResource(R.drawable.nav_bar), null) },
-                        selectedValue = defaultOpenTab,
-                        onValueSelected = onDefaultOpenTabChange,
-                        valueText = {
-                            when (it) {
-                                NavigationTab.HOME -> stringResource(R.string.home)
-                                NavigationTab.SEARCH -> stringResource(R.string.search)
-                                NavigationTab.LIBRARY -> stringResource(R.string.filter_library)
-                            }
-                        },
-                    )
-                }
+                    item {
+                        EnumListPreference(
+                            title = { Text(stringResource(R.string.default_open_tab)) },
+                            icon = { Icon(painterResource(R.drawable.nav_bar), null) },
+                            selectedValue = defaultOpenTab,
+                            onValueSelected = onDefaultOpenTabChange,
+                            valueText = {
+                                when (it) {
+                                    NavigationTab.HOME -> stringResource(R.string.home)
+                                    NavigationTab.SEARCH -> stringResource(R.string.search)
+                                    NavigationTab.LIBRARY -> stringResource(R.string.filter_library)
+                                }
+                            },
+                        )
+                    }
 
-                item {
-                    ListPreference(
-                        title = { Text(stringResource(R.string.default_lib_chips)) },
-                        icon = { Icon(painterResource(R.drawable.tab), null) },
-                        selectedValue = defaultChip,
-                        values = DefaultLibraryFilterOrder,
-                        valueText = {
-                            when (it) {
-                                LibraryFilter.SONGS -> stringResource(R.string.songs)
-                                LibraryFilter.ARTISTS -> stringResource(R.string.artists)
-                                LibraryFilter.ALBUMS -> stringResource(R.string.albums)
-                                LibraryFilter.PLAYLISTS -> stringResource(R.string.playlists)
-                                LibraryFilter.PODCASTS -> stringResource(R.string.podcast)
-                                LibraryFilter.SPOTIFY -> stringResource(R.string.spotify_playlists)
-                                LibraryFilter.LIBRARY -> stringResource(R.string.filter_library)
-                            }
-                        },
-                        onValueSelected = onDefaultChipChange,
-                    )
-                }
+                    item {
+                        ListPreference(
+                            title = { Text(stringResource(R.string.default_lib_chips)) },
+                            icon = { Icon(painterResource(R.drawable.tab), null) },
+                            selectedValue = defaultChip,
+                            values = DefaultLibraryFilterOrder,
+                            valueText = {
+                                when (it) {
+                                    LibraryFilter.SONGS -> stringResource(R.string.songs)
+                                    LibraryFilter.ARTISTS -> stringResource(R.string.artists)
+                                    LibraryFilter.ALBUMS -> stringResource(R.string.albums)
+                                    LibraryFilter.PLAYLISTS -> stringResource(R.string.playlists)
+                                    LibraryFilter.PODCASTS -> stringResource(R.string.podcast)
+                                    LibraryFilter.SPOTIFY -> stringResource(R.string.spotify_playlists)
+                                    LibraryFilter.LIBRARY -> stringResource(R.string.filter_library)
+                                }
+                            },
+                            onValueSelected = onDefaultChipChange,
+                        )
+                    }
 
-                item {
-                    PreferenceEntry(
-                        title = { Text(stringResource(R.string.arrange_library_chips)) },
-                        description = stringResource(R.string.arrange_library_chips_desc),
-                        icon = { Icon(painterResource(R.drawable.tab), null) },
-                        onClick = { showLibraryChipOrderDialog = true },
-                    )
-                }
+                    item {
+                        PreferenceEntry(
+                            title = { Text(stringResource(R.string.arrange_library_chips)) },
+                            description = stringResource(R.string.arrange_library_chips_desc),
+                            icon = { Icon(painterResource(R.drawable.tab), null) },
+                            onClick = { showLibraryChipOrderDialog = true },
+                        )
+                    }
 
-                item {
-                    PreferenceEntry(
-                        title = { Text(stringResource(R.string.arrange_playlist_tags)) },
-                        description = stringResource(R.string.arrange_playlist_tags_desc),
-                        icon = { Icon(painterResource(R.drawable.style), null) },
-                        onClick = { showPlaylistTagOrderDialog = true },
-                    )
-                }
+                    item {
+                        PreferenceEntry(
+                            title = { Text(stringResource(R.string.arrange_playlist_tags)) },
+                            description = stringResource(R.string.arrange_playlist_tags_desc),
+                            icon = { Icon(painterResource(R.drawable.style), null) },
+                            onClick = { showPlaylistTagOrderDialog = true },
+                        )
+                    }
 
-                item {
-                    PreferenceEntry(
-                        title = { Text(stringResource(R.string.manage_playlist_tags)) },
-                        description = stringResource(R.string.manage_playlist_tags_desc),
-                        icon = { Icon(painterResource(R.drawable.style), null) },
-                        onClick = { showTagsManagementDialog = true },
-                    )
-                }
+                    item {
+                        PreferenceEntry(
+                            title = { Text(stringResource(R.string.manage_playlist_tags)) },
+                            description = stringResource(R.string.manage_playlist_tags_desc),
+                            icon = { Icon(painterResource(R.drawable.style), null) },
+                            onClick = { showTagsManagementDialog = true },
+                        )
+                    }
 
-                item {
-                    SwitchPreference(
-                        title = { Text(stringResource(R.string.show_home_category_chips)) },
-                        description = stringResource(R.string.show_home_category_chips_desc),
-                        icon = { Icon(painterResource(R.drawable.home_outlined), null) },
-                        checked = showHomeCategoryChips,
-                        onCheckedChange = onShowHomeCategoryChipsChange,
-                    )
-                }
+                    item {
+                        SwitchPreference(
+                            title = { Text(stringResource(R.string.show_home_category_chips)) },
+                            description = stringResource(R.string.show_home_category_chips_desc),
+                            icon = { Icon(painterResource(R.drawable.home_outlined), null) },
+                            checked = showHomeCategoryChips,
+                            onCheckedChange = onShowHomeCategoryChipsChange,
+                        )
+                    }
 
-                item {
-                    SwitchPreference(
-                        title = { Text(stringResource(R.string.show_tags_in_library)) },
-                        description = stringResource(R.string.show_tags_in_library_desc),
-                        icon = { Icon(painterResource(R.drawable.filter_alt), null) },
-                        checked = showTagsInLibrary,
-                        onCheckedChange = onShowTagsInLibraryChange,
-                    )
-                }
+                    item {
+                        SwitchPreference(
+                            title = { Text(stringResource(R.string.show_tags_in_library)) },
+                            description = stringResource(R.string.show_tags_in_library_desc),
+                            icon = { Icon(painterResource(R.drawable.filter_alt), null) },
+                            checked = showTagsInLibrary,
+                            onCheckedChange = onShowTagsInLibraryChange,
+                        )
+                    }
 
-                item {
-                    SwitchPreference(
-                        title = { Text(stringResource(R.string.swipe_song_to_add)) },
-                        icon = { Icon(painterResource(R.drawable.swipe), null) },
-                        checked = swipeToSong,
-                        onCheckedChange = onSwipeToSongChange,
-                    )
+                    item {
+                        SwitchPreference(
+                            title = { Text(stringResource(R.string.swipe_song_to_add)) },
+                            icon = { Icon(painterResource(R.drawable.swipe), null) },
+                            checked = swipeToSong,
+                            onCheckedChange = onSwipeToSongChange,
+                        )
+                    }
                 }
             }
         }
@@ -1468,18 +1490,6 @@ private val SonoraAppearancePresets =
             navigationBarMode = NavigationBarMode.APPLE_MUSIC,
         ),
         SonoraAppearancePreset(
-            name = "Nocturne Vinyl",
-            subtitle = "V10 • Animated Glow",
-            accentHex = "#A855F7",
-            primarySwatch = Color(0xFFA855F7),
-            secondarySwatch = Color(0xFFEC4899),
-            playerDesignStyle = PlayerDesignStyle.V10,
-            playerBackgroundStyle = PlayerBackgroundStyle.GLOW_ANIMATED,
-            miniPlayerBackgroundStyle = MiniPlayerBackgroundStyle.GLOW,
-            navigationBarBackgroundStyle = NavigationBarBackgroundStyle.BLUR,
-            navigationBarMode = NavigationBarMode.STANDALONE,
-        ),
-        SonoraAppearancePreset(
             name = "Emerald Glass",
             subtitle = "V8 • Frosted Blur",
             accentHex = "#10B981",
@@ -1540,18 +1550,6 @@ private val SonoraAppearancePresets =
             navigationBarMode = NavigationBarMode.APPLE_MUSIC,
         ),
         SonoraAppearancePreset(
-            name = "Cyber Neon",
-            subtitle = "V10 • Neon Glow",
-            accentHex = "#00F5D4",
-            primarySwatch = Color(0xFF00F5D4),
-            secondarySwatch = Color(0xFF9B5DE5),
-            playerDesignStyle = PlayerDesignStyle.V10,
-            playerBackgroundStyle = PlayerBackgroundStyle.GLOW,
-            miniPlayerBackgroundStyle = MiniPlayerBackgroundStyle.GLASS,
-            navigationBarBackgroundStyle = NavigationBarBackgroundStyle.GLASS,
-            navigationBarMode = NavigationBarMode.CONNECTED,
-        ),
-        SonoraAppearancePreset(
             name = "Midnight Gold",
             subtitle = "V8 • Luxury Blur",
             accentHex = "#FBBF24",
@@ -1603,7 +1601,7 @@ private fun SonoraStylePresetsSection(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 12.dp),
     ) {
         Text(
-            text = "Sonora Style Presets",
+            text = stringResource(R.string.sonora_appearance_presets),
             style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
             color = MaterialTheme.colorScheme.primary,
             modifier = Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
