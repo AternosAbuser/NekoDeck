@@ -164,42 +164,10 @@ fun HomeScreen(
         }
     }
 
-    val ambientColor = MaterialTheme.colorScheme.primary
-    val ambientTertiary = MaterialTheme.colorScheme.tertiary
-    val ambientSurface = MaterialTheme.colorScheme.surface
-
-    // Attach the shell's floating-header connection inside this screen (Step 2b) so
-    // Home's scroll/fling writes Home's own header state and can't leak into another
-    // route's header. Bubbling reaches this ancestor Box before any shell connection.
     Box(
         modifier =
             Modifier
                 .fillMaxSize()
-                .drawWithCache {
-                    val topAurora =
-                        Brush.radialGradient(
-                            colors = listOf(ambientColor.copy(alpha = 0.20f), Color.Transparent),
-                            center = androidx.compose.ui.geometry.Offset(size.width * 0.18f, 96.dp.toPx()),
-                            radius = size.width * 0.85f,
-                        )
-                    val rightAurora =
-                        Brush.radialGradient(
-                            colors = listOf(ambientTertiary.copy(alpha = 0.16f), Color.Transparent),
-                            center = androidx.compose.ui.geometry.Offset(size.width * 0.88f, 260.dp.toPx()),
-                            radius = size.width * 0.78f,
-                        )
-                    val bottomScrim =
-                        Brush.verticalGradient(
-                            0f to ambientSurface.copy(alpha = 0f),
-                            0.72f to ambientSurface.copy(alpha = 0f),
-                            1f to ambientSurface.copy(alpha = 0.25f),
-                        )
-                    onDrawBehind {
-                        drawRect(topAurora)
-                        drawRect(rightAurora)
-                        drawRect(bottomScrim)
-                    }
-                }
                 .then(
                     if (headerScrollConnection != null) {
                         Modifier.nestedScroll(headerScrollConnection)

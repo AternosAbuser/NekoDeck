@@ -39,9 +39,13 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import moe.rukamori.archivetune.ui.component.SonoraContinuousShape
+import moe.rukamori.archivetune.ui.component.sonoraGlassRim
 import androidx.compose.material3.PrimaryTabRow
-import androidx.compose.material3.SearchBar
-import androidx.compose.material3.SearchBarDefaults
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -302,44 +306,29 @@ private fun SearchEntryField(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    SearchBar(
-        inputField = {
-            SearchBarDefaults.InputField(
-                query = "",
-                onQueryChange = { onClick() },
-                onSearch = { onClick() },
-                expanded = false,
-                onExpandedChange = { expanded ->
-                    if (expanded) onClick()
-                },
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.search_yt_music),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        painter = painterResource(R.drawable.search),
-                        contentDescription = null,
-                    )
-                },
-                trailingIcon = {
-                    Icon(
-                        painter = painterResource(R.drawable.language),
-                        contentDescription = null,
-                    )
-                },
+    val colors = MaterialTheme.colorScheme
+    val shape = remember { SonoraContinuousShape(28.dp) }
+    Surface(
+        onClick = onClick,
+        shape = shape,
+        color = colors.surfaceContainerHigh,
+        modifier = modifier.fillMaxWidth().sonoraGlassRim(shape).semantics { role = Role.Button },
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(R.drawable.search), null, tint = colors.primary)
+            Text(
+                text = stringResource(R.string.sonora_search_music),
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
             )
-        },
-        expanded = false,
-        onExpandedChange = { expanded ->
-            if (expanded) onClick()
-        },
-        windowInsets = WindowInsets(0.dp, 0.dp, 0.dp, 0.dp),
-        modifier = modifier.fillMaxWidth(),
-    ) {}
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

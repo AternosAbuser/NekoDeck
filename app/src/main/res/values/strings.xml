@@ -1179,4 +1179,6 @@
     <string name="sonora_no_settings_results">No settings categories found</string>
     <string name="sonora_clear_search">Clear search</string>
     <string name="sonora_appearance_presets">Appearance presets</string>
+    <string name="sonora_home_title">Listen now</string>
+    <string name="sonora_search_music">Search songs, albums, and artists</string>
 </resources>

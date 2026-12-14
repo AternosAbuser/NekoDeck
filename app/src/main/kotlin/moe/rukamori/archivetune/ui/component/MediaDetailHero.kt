@@ -63,6 +63,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import moe.rukamori.archivetune.R
+import moe.rukamori.archivetune.ui.theme.LocalVisualEffects
+import moe.rukamori.archivetune.ui.theme.VisualEffects
 import moe.rukamori.archivetune.constants.AppBarHeight
 import moe.rukamori.archivetune.ui.utils.YtimgResizePolicy
 import moe.rukamori.archivetune.ui.utils.fadingEdge
@@ -87,7 +89,17 @@ public fun MediaDetailHero(
     additionalPrimaryActions: (@Composable RowScope.(Color) -> Unit)? = null,
     isToggleAddEnabled: Boolean = true,
 ) {
-    val surfaceColor = MaterialTheme.colorScheme.surface
+    val colors = MaterialTheme.colorScheme
+    val surfaceColor = colors.surface
+    val artworkBackdrop = thumbnailUrl != null && LocalVisualEffects.current != VisualEffects.Tonal
+    val artRequest = remember(thumbnailUrl) {
+        thumbnailUrl?.resize(
+            width = MediaDetailHeroArtworkSizePx,
+            height = MediaDetailHeroArtworkSizePx,
+            sizeBuckets = MediaDetailHeroArtworkSizeBuckets,
+            ytimgResizePolicy = YtimgResizePolicy.PreserveOriginal,
+        )
+    }
     val menuState = LocalMenuState.current
     val heroContentColor =
         if (surfaceColor.luminance() > 0.5f) {
@@ -104,49 +116,23 @@ public fun MediaDetailHero(
                 .background(surfaceColor),
     ) {
         val framedArtShape = remember { SonoraContinuousShape(28.dp) }
-        if (thumbnailUrl != null) {
+        if (artworkBackdrop) {
             AsyncImage(
-                model =
-                    thumbnailUrl.resize(
-                        width = MediaDetailHeroArtworkSizePx,
-                        height = MediaDetailHeroArtworkSizePx,
-                        sizeBuckets = MediaDetailHeroArtworkSizeBuckets,
-                        ytimgResizePolicy = YtimgResizePolicy.PreserveOriginal,
-                    ),
+                model = artRequest,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize().blur(36.dp),
+                modifier = Modifier.matchParentSize().blur(24.dp, edgeTreatment = androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle),
             )
-        } else {
-            Box(
-                modifier =
-                    Modifier
-                        .matchParentSize()
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    painter = painterResource(fallbackIcon),
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(96.dp),
-                )
-            }
         }
 
-        Box(
-            modifier =
-                Modifier
-                    .matchParentSize()
-                    .background(
-                        Brush.verticalGradient(
-                            0f to surfaceColor.copy(alpha = 0.25f),
-                            0.35f to surfaceColor.copy(alpha = 0.42f),
-                            0.74f to surfaceColor.copy(alpha = 0.86f),
-                            1f to surfaceColor,
-                        ),
-                    ),
-        )
+        val wash = remember(artworkBackdrop, surfaceColor, colors.secondaryContainer) {
+            Brush.verticalGradient(
+                0f to if (artworkBackdrop) surfaceColor.copy(alpha = 0.62f) else colors.secondaryContainer,
+                0.65f to surfaceColor.copy(alpha = if (artworkBackdrop) 0.95f else 0.86f),
+                1f to surfaceColor,
+            )
+        }
+        Box(Modifier.matchParentSize().background(wash))
 
         Column(
             modifier =
@@ -162,32 +148,30 @@ public fun MediaDetailHero(
                     ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (thumbnailUrl != null) {
+            Row(
+                modifier = Modifier.padding(bottom = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Box(
-                    modifier =
-                        Modifier
-                            .padding(bottom = 18.dp)
-                            .size(216.dp)
-                            .shadow(
-                                elevation = 18.dp,
-                                shape = framedArtShape,
-                                ambientColor = Color.Black.copy(alpha = 0.38f),
-                                spotColor = Color.Black.copy(alpha = 0.32f),
-                            ).clip(framedArtShape)
-                            .sonoraGlassRim(shape = framedArtShape, width = 1.2.dp, intensity = 0.95f),
+                    modifier = Modifier
+                        .size(196.dp)
+                        .clip(framedArtShape)
+                        .background(colors.surfaceContainerHigh)
+                        .sonoraGlassRim(framedArtShape, width = 1.dp, intensity = 0.9f),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    AsyncImage(
-                        model =
-                            thumbnailUrl.resize(
-                                width = MediaDetailHeroArtworkSizePx,
-                                height = MediaDetailHeroArtworkSizePx,
-                                sizeBuckets = MediaDetailHeroArtworkSizeBuckets,
-                                ytimgResizePolicy = YtimgResizePolicy.PreserveOriginal,
-                            ),
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.matchParentSize(),
-                    )
+                    if (artRequest != null) {
+                        val placeholder = painterResource(fallbackIcon)
+                        AsyncImage(
+                            model = artRequest,
+                            contentDescription = null,
+                            error = placeholder,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.matchParentSize(),
+                        )
+                    } else {
+                        Icon(painterResource(fallbackIcon), null, tint = colors.onSurfaceVariant, modifier = Modifier.size(66.dp))
+                    }
                 }
             }
             Text(
