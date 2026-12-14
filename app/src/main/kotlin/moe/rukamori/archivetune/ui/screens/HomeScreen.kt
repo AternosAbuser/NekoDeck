@@ -31,6 +31,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LoadingIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,6 +58,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import kotlinx.coroutines.CoroutineScope
 import moe.rukamori.archivetune.LocalPlayerAwareWindowInsets
 import moe.rukamori.archivetune.LocalPlayerConnection
+import moe.rukamori.archivetune.innertube.models.SongItem
 import moe.rukamori.archivetune.R
 import moe.rukamori.archivetune.constants.QuickPicks
 import moe.rukamori.archivetune.home.HomeAction
@@ -370,9 +372,20 @@ private fun HomeContent(
                             key = "home_remote_quick_picks_header",
                             contentType = "section_header",
                         ) {
+                            val mix = remember(remoteQuickPicks.items) { remoteQuickPicks.items.filterIsInstance<SongItem>() }
+                            val title = remoteQuickPicks.title.takeIf(String::isNotBlank) ?: stringResource(R.string.quick_picks)
                             HomeSectionHeader(
-                                title = stringResource(R.string.quick_picks),
+                                title = title,
                                 modifier = Modifier.animateItem(),
+                                actionContent = if (mix.isEmpty()) null else {
+                                    {
+                                        FilledTonalButton(onClick = {
+                                            playerConnection.playQueue(ListQueue(title = title, items = mix.map(SongItem::toMediaItem)))
+                                        }) {
+                                            Text(stringResource(R.string.sonora_play_mix))
+                                        }
+                                    }
+                                },
                             )
                         }
                         item(

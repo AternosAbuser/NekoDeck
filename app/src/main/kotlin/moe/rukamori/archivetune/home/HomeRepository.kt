@@ -62,23 +62,17 @@ class HomeRepository
                 .distinctUntilChanged()
 
         suspend fun loadQuickPickSeeds(limit: Int): List<QuickPickSeed> {
-            val mostPlayed =
-                database
-                    .mostPlayedSongs(fromTimeStamp = 0L, limit = limit * 3)
-                    .first()
-                    .filter { song -> song.isYouTubeRecommendationSeed() }
-            val localCandidates =
-                mostPlayed.ifEmpty {
-                    database
-                        .recentSongs(limit = limit * 6)
-                        .first()
-                        .filter { song -> song.isYouTubeRecommendationSeed() }
-                }
+            val now = System.currentTimeMillis()
+            val recentFavorites = database.mostPlayedSongs(fromTimeStamp = now - 30L * 86_400_000L, limit = limit * 3).first()
+            val recentListens = database.recentSongs(limit = limit * 6).first()
             val localSeeds =
-                localCandidates
-                    .map { song -> song.toQuickPickSeed() }
+                (recentFavorites + recentListens)
+                    .asSequence()
+                    .filter { it.isYouTubeRecommendationSeed() }
+                    .map { it.toQuickPickSeed() }
                     .distinctBy(QuickPickSeed::primaryArtistKey)
                     .take(limit)
+                    .toList()
             if (localSeeds.size >= limit) return localSeeds
 
             val remoteSeeds = loadRemoteQuickPickSeeds(limit * REMOTE_HISTORY_LOOKUP_MULTIPLIER)
@@ -126,7 +120,7 @@ class HomeRepository
             )
         }
 
-        suspend fun loadLibrarySongIds(): Set<String> = database.librarySongIds().toSet()
+        suspend fun loadLibrarySongIds(candidateIds: List<String>): Set<String> = database.librarySongIdsAmong(candidateIds).toSet()
 
         suspend fun loadPlaylistPreview(
             playlistId: String,

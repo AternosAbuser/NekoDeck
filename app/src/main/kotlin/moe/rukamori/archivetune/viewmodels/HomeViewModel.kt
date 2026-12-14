@@ -434,15 +434,22 @@ class HomeViewModel
                     reportException(throwable)
                     return false
                 }
-            if (songs.isEmpty()) return false
+            val filtered = filterAiContent(
+                songs
+                    .filterExplicit(context.dataStore.get(HideExplicitKey, false))
+                    .filterVideo(context.dataStore.get(HideVideoKey, false))
+                    .filterBlockedArtists(database.getBlockedArtistIds().toSet()),
+                loadAiContentFilterPolicy(),
+            )
+            if (filtered.isEmpty()) return false
 
             remoteQuickPicks.value =
                 HomePage.Section(
-                    title = "",
+                    title = context.getString(R.string.sonora_discovery_mix),
                     label = null,
                     thumbnail = null,
                     endpoint = null,
-                    items = songs,
+                    items = filtered,
                     numItemsPerColumn = 4,
                 )
             return true

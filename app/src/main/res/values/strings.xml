@@ -1181,4 +1181,6 @@
     <string name="sonora_appearance_presets">Appearance presets</string>
     <string name="sonora_home_title">Listen now</string>
     <string name="sonora_search_music">Search songs, albums, and artists</string>
+    <string name="sonora_discovery_mix">Discovery mix</string>
+    <string name="sonora_play_mix">Play mix</string>
 </resources>

@@ -89,6 +89,9 @@ interface DatabaseDao {
     @Query("SELECT id FROM song WHERE inLibrary IS NOT NULL")
     suspend fun librarySongIds(): List<String>
 
+    @Query("SELECT id FROM song WHERE inLibrary IS NOT NULL AND id IN (:candidateIds)")
+    suspend fun librarySongIdsAmong(candidateIds: List<String>): List<String>
+
     @Transaction
     @Query("SELECT * FROM song WHERE inLibrary IS NOT NULL ORDER BY inLibrary")
     fun songsByCreateDateAsc(): Flow<List<Song>>
