@@ -1160,6 +1160,10 @@
     <string name="sonora_setup_finish_note">Your listening space is ready. Explore music or start with your library.</string>
     <string name="sonora_setup_start">Start listening</string>
     <string name="sonora_setup_continue">Continue</string>
+    <string name="sonora_setup_progress">Step %1$d of %2$d</string>
+    <string name="sonora_setup_show_details">Show device capabilities</string>
+    <string name="sonora_setup_hide_details">Hide device capabilities</string>
+    <string name="sonora_setup_continue_to_finish">Continue to finish</string>
     <string name="sonora_lyrics_studio">Lyrics studio</string>
     <string name="sonora_lyrics_timing">Timing offset · %1$d ms</string>
     <string name="sonora_lyrics_earlier">Decrease timing offset by 100 milliseconds</string>

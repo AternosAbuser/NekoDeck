@@ -970,10 +970,12 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     } else {
-                        OnboardingRoute(
-                            viewModel = onboardingViewModel,
-                            onLoginRequested = { showOnboardingLogin = true },
-                        )
+                        CompositionLocalProvider(LocalAnimationsDisabled provides disableAnimations) {
+                            OnboardingRoute(
+                                viewModel = onboardingViewModel,
+                                onLoginRequested = { showOnboardingLogin = true },
+                            )
+                        }
                     }
                     return@ArchiveTuneTheme
                 }

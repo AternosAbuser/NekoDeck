@@ -1,15 +1,24 @@
 package moe.rukamori.archivetune.ui.screens.onboarding
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.runtime.key
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -17,7 +26,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import moe.rukamori.archivetune.LocalAnimationsDisabled
 import moe.rukamori.archivetune.R
+import moe.rukamori.archivetune.ui.component.SonoraContinuousShape
+import moe.rukamori.archivetune.ui.component.sonoraGlassRim
 import moe.rukamori.archivetune.onboarding.*
 
 /** A single setup shell keeps progress and navigation visible on every step. */
@@ -33,121 +45,148 @@ internal fun SonoraSetup(
 ) {
     BackHandler(enabled = state.currentPage > 0, onBack = onBack)
     val colors = MaterialTheme.colorScheme
-    val page = state.pages[state.currentPage]
-    val listState = key(page.id) { rememberLazyListState() }
+    val reducedMotion = LocalAnimationsDisabled.current
+    val currentPage = state.pages[state.currentPage]
+
     Column(
-        Modifier.fillMaxSize().padding(padding).background(
-            Brush.verticalGradient(listOf(colors.tertiaryContainer.copy(alpha = 0.45f), colors.surface)),
-        ).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(padding)
+            .background(Brush.verticalGradient(listOf(colors.surfaceContainer, colors.surface)))
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+        horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Row(
-            Modifier.fillMaxWidth().padding(24.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(stringResource(R.string.sonora_setup_brand), style = MaterialTheme.typography.labelLarge)
-            Text("${state.currentPage + 1} / ${state.pages.size}", style = MaterialTheme.typography.labelLarge)
-        }
-        Row(Modifier.padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            state.pages.forEachIndexed { index, _ ->
-                Surface(
-                    Modifier.weight(1f).height(5.dp),
-                    shape = RoundedCornerShape(50),
-                    color = if (index <= state.currentPage) colors.primary else colors.outlineVariant,
-                ) {}
-            }
-        }
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).widthIn(max = 720.dp).align(Alignment.CenterHorizontally),
-            contentPadding = PaddingValues(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            item {
-                Surface(
-                    shape = RoundedCornerShape(40.dp, 40.dp, 40.dp, 12.dp),
-                    color = colors.primaryContainer,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Column(Modifier.padding(28.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
-                        Icon(painterResource(R.drawable.sonora_mark), null, Modifier.size(80.dp), tint = colors.onPrimaryContainer)
-                        Text(
-                            stringResource(when (page.id) {
-                                OnboardingPageId.WELCOME -> R.string.sonora_setup_welcome
-                                OnboardingPageId.PERMISSIONS -> R.string.sonora_setup_permissions
-                                OnboardingPageId.LOGIN -> R.string.sonora_setup_login
-                                OnboardingPageId.COMMUNITY -> R.string.sonora_setup_ready
-                            }),
-                            style = MaterialTheme.typography.displaySmall,
-                            fontWeight = FontWeight.Bold,
-                            color = colors.onPrimaryContainer,
-                        )
-                        Text(stringResource(page.subtitleResId), style = MaterialTheme.typography.bodyLarge, color = colors.onPrimaryContainer)
-                    }
-                }
-            }
-            when (page.id) {
-                OnboardingPageId.WELCOME -> {
-                    item { SetupNote(stringResource(R.string.sonora_setup_intro)) }
-                }
-                OnboardingPageId.PERMISSIONS -> {
-                    item { SetupNote(stringResource(R.string.sonora_setup_permission_note)) }
-                    state.permissions.forEach { permission ->
-                        item(key = permission.id.name) {
-                            Surface(shape = RoundedCornerShape(24.dp), color = colors.surfaceContainerLow) {
-                                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(painterResource(permission.iconResId), null, tint = colors.primary)
-                                        Text(stringResource(permission.titleResId), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                                    }
-                                    Text(stringResource(permission.descriptionResId), style = MaterialTheme.typography.bodyMedium)
-                                    if (permission.action != null) {
-                                        FilledTonalButton(onClick = { onPermission(permission.action) }) {
-                                            Text(stringResource(R.string.sonora_setup_manage))
-                                        }
-                                    } else {
-                                        Text(stringResource(if (permission.status == OnboardingPermissionStatus.UNAVAILABLE) R.string.sonora_setup_unavailable else R.string.sonora_setup_available), style = MaterialTheme.typography.labelLarge, color = colors.primary)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                OnboardingPageId.LOGIN -> {
-                    item { SetupNote(stringResource(R.string.onboarding_login_optional)) }
-                    state.loginBenefits.forEach { benefit ->
-                        item(key = benefit.id) { SetupNote(stringResource(benefit.descriptionResId)) }
-                    }
-                    item { Button(onClick = onLogin, modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)) { Text(stringResource(R.string.login)) } }
-                }
-                OnboardingPageId.COMMUNITY -> {
-                    item { SetupNote(stringResource(R.string.sonora_setup_finish_note)) }
-                    state.communityActions.forEach { action ->
-                        item(key = action.id) {
-                            FilledTonalButton(onClick = { onCommunity(action) }, modifier = Modifier.fillMaxWidth()) {
-                                Text(stringResource(action.titleResId))
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        Surface(
-            color = colors.surfaceContainerHigh.copy(alpha = 0.94f),
-            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
-            border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.5f)),
+        Column(
+            modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
-                Modifier.fillMaxWidth().navigationBarsPadding().padding(20.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(stringResource(R.string.sonora_setup_brand), style = MaterialTheme.typography.titleSmall)
+                Text(
+                    stringResource(R.string.sonora_setup_progress, state.currentPage + 1, state.pages.size),
+                    color = colors.onSurfaceVariant,
+                    style = MaterialTheme.typography.labelLarge,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                state.pages.forEachIndexed { index, _ ->
+                    Surface(
+                        modifier = Modifier.weight(if (index == state.currentPage) 1.6f else 1f).height(4.dp),
+                        shape = RoundedCornerShape(50),
+                        color = if (index <= state.currentPage) colors.primary else colors.outlineVariant,
+                    ) {}
+                }
+            }
+        }
+
+        AnimatedContent(
+            targetState = currentPage,
+            modifier = Modifier.weight(1f).widthIn(max = 600.dp).fillMaxWidth(),
+            transitionSpec = {
+                if (reducedMotion) {
+                    fadeIn(snap()) togetherWith fadeOut(snap())
+                } else {
+                    (fadeIn(tween(240)) + scaleIn(tween(310, easing = LinearOutSlowInEasing), initialScale = 0.96f)) togetherWith
+                        fadeOut(tween(115))
+                }
+            },
+            contentKey = { it.id },
+            label = "setupPage",
+        ) { page ->
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                val heroShape = SonoraContinuousShape(topStart = 36.dp, topEnd = 36.dp, bottomStart = 18.dp, bottomEnd = 36.dp)
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                        .background(Brush.linearGradient(listOf(colors.primaryContainer, colors.secondaryContainer)), heroShape)
+                        .sonoraGlassRim(heroShape)
+                        .padding(24.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Surface(shape = MaterialTheme.shapes.large, color = colors.surface.copy(alpha = 0.72f)) {
+                        Icon(
+                            painter = painterResource(if (page.id == OnboardingPageId.WELCOME) R.drawable.sonora_mark else page.iconResId),
+                            contentDescription = null,
+                            modifier = Modifier.padding(14.dp).size(34.dp),
+                            tint = colors.primary,
+                        )
+                    }
+                    Text(
+                        text = stringResource(when (page.id) {
+                            OnboardingPageId.WELCOME -> R.string.sonora_setup_welcome
+                            OnboardingPageId.PERMISSIONS -> R.string.sonora_setup_permissions
+                            OnboardingPageId.LOGIN -> R.string.sonora_setup_login
+                            OnboardingPageId.COMMUNITY -> R.string.sonora_setup_ready
+                        }),
+                        style = MaterialTheme.typography.displaySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = colors.onPrimaryContainer,
+                    )
+                    Text(
+                        text = stringResource(if (page.id == OnboardingPageId.PERMISSIONS) R.string.sonora_setup_permission_note else page.subtitleResId),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = colors.onPrimaryContainer,
+                    )
+                }
+
+                when (page.id) {
+                    OnboardingPageId.WELCOME -> Unit
+                    OnboardingPageId.PERMISSIONS -> {
+                        val (optional, other) = state.permissions.partition {
+                            it.action != null || it.status == OnboardingPermissionStatus.ALLOWED
+                        }
+                        optional.forEach { PermissionCard(it, onPermission) }
+                        if (other.isNotEmpty()) {
+                            var showDetails by androidx.compose.runtime.saveable.rememberSaveable { androidx.compose.runtime.mutableStateOf(false) }
+                            TextButton(onClick = { showDetails = !showDetails }) {
+                                Text(stringResource(if (showDetails) R.string.sonora_setup_hide_details else R.string.sonora_setup_show_details))
+                            }
+                            if (showDetails) other.forEach { PermissionCard(it, onPermission) }
+                        }
+                    }
+                    OnboardingPageId.LOGIN -> {
+                        state.loginBenefits.forEach { benefit ->
+                            SetupRow(benefit.iconResId, stringResource(benefit.titleResId), stringResource(benefit.descriptionResId))
+                        }
+                        FilledTonalButton(onClick = onLogin, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                            Text(stringResource(R.string.login))
+                        }
+                    }
+                    OnboardingPageId.COMMUNITY -> {
+                        state.communityActions.forEach { action ->
+                            Surface(onClick = { onCommunity(action) }, shape = MaterialTheme.shapes.large) {
+                                SetupRow(action.iconResId, stringResource(action.titleResId), stringResource(action.descriptionResId))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Surface(color = colors.surfaceContainerLow, border = BorderStroke(1.dp, colors.outlineVariant.copy(alpha = 0.48f)),
+            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp)) {
+            Row(
+                modifier = Modifier.widthIn(max = 600.dp).fillMaxWidth().padding(horizontal = 20.dp, vertical = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (state.currentPage > 0) {
-                    TextButton(onClick = onBack) { Text(stringResource(R.string.back_button_desc)) }
+                    OutlinedIconButton(onClick = onBack) {
+                        Icon(painterResource(R.drawable.arrow_back), stringResource(R.string.back_button_desc))
+                    }
                 }
-                Button(onClick = onNext, modifier = Modifier.weight(1f).heightIn(min = 56.dp)) {
-                    Text(stringResource(if (state.currentPage == state.pages.lastIndex) R.string.sonora_setup_start else R.string.sonora_setup_continue))
-                    Spacer(Modifier.width(12.dp))
+                Button(onClick = onNext, modifier = Modifier.weight(1f).heightIn(min = 54.dp)) {
+                    Text(stringResource(when {
+                        state.currentPage == state.pages.lastIndex -> R.string.sonora_setup_start
+                        currentPage.id == OnboardingPageId.LOGIN -> R.string.sonora_setup_continue_to_finish
+                        else -> R.string.sonora_setup_continue
+                    }))
+                    Spacer(Modifier.width(10.dp))
                     Icon(painterResource(R.drawable.arrow_forward), null)
                 }
             }
@@ -156,8 +195,45 @@ internal fun SonoraSetup(
 }
 
 @Composable
-private fun SetupNote(text: String) {
-    Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.surfaceContainerLow) {
-        Text(text, Modifier.fillMaxWidth().padding(20.dp), style = MaterialTheme.typography.bodyLarge)
+private fun PermissionCard(
+    permission: OnboardingPermissionUiModel,
+    onPermission: (OnboardingPermissionAction) -> Unit,
+) {
+    SetupRow(permission.iconResId, stringResource(permission.titleResId), stringResource(permission.descriptionResId)) {
+        val action = permission.action
+        if (action != null) {
+            FilledTonalButton(onClick = { onPermission(action) }) {
+                Text(stringResource(R.string.sonora_setup_manage))
+            }
+        } else {
+            Text(
+                stringResource(if (permission.status == OnboardingPermissionStatus.UNAVAILABLE) R.string.sonora_setup_unavailable else R.string.sonora_setup_available),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SetupRow(
+    icon: Int,
+    title: String,
+    description: String,
+    action: (@Composable () -> Unit)? = null,
+) {
+    val colors = MaterialTheme.colorScheme
+    Surface(shape = MaterialTheme.shapes.large, color = colors.surfaceContainerHigh) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+        ) {
+            Icon(painterResource(icon), null, tint = colors.primary, modifier = Modifier.size(24.dp))
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(description, style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
+                action?.invoke()
+            }
+        }
     }
 }
