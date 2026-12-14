@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "moe.rukamori.archivetune.modules"
+    namespace = "com.noescape.nekodeck.modules"
     compileSdk = 37
     defaultConfig { minSdk = 26 }
     compileOptions {

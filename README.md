@@ -1,6 +1,6 @@
-# Sonora
+# NekoDeck
 
-Sonora is an open-source Android music player based on ArchiveTune. The original Sonora was developed by [lostsignal-502](https://github.com/lostsignal-502).
+NekoDeck is an open-source Android music player based on ArchiveTune. NekoDeck is developed by [n0escape-exe](https://github.com/n0escape-exe).
 
 ## Highlights
 

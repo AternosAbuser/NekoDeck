@@ -1,9 +1,9 @@
 package {
-    default_applicable_licenses: ["Sonora_license"],
+    default_applicable_licenses: ["NekoDeck_license"],
 }
 
 license {
-    name: "Sonora_license",
+    name: "NekoDeck_license",
     visibility: [":__subpackages__"],
     license_kinds: ["SPDX-license-identifier-GPL-3.0"],
     license_text: ["LICENSE"],
@@ -11,8 +11,8 @@ license {
 
 // Gradle builds the Compose app; Soong installs and signs its release APK.
 android_app_import {
-    name: "Sonora",
-    apk: "prebuilt/Sonora.apk",
+    name: "NekoDeck",
+    apk: "prebuilt/NekoDeck.apk",
     product_specific: true,
     default_dev_cert: true,
     enforce_uses_libs: false,
