@@ -36,6 +36,8 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.hazeBlur
 import moe.rukamori.archivetune.R
+import moe.rukamori.archivetune.ui.theme.LocalVisualEffects
+import moe.rukamori.archivetune.ui.theme.VisualEffects
 
 @Composable
 fun BlurredOverflowMenu(
@@ -46,6 +48,7 @@ fun BlurredOverflowMenu(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val captureBackdrop = LocalVisualEffects.current != VisualEffects.Tonal
     val surfaceColor = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainerHigh
     val contentColor = if (pureBlack) Color.White else MaterialTheme.colorScheme.onSurface
     val shape = MaterialTheme.shapes.large
@@ -67,8 +70,8 @@ fun BlurredOverflowMenu(
                 .width(264.dp)
                 .shadow(6.dp, shape)
                 .clip(shape)
-                .hazeBlur(input = hazeInput, style = blurStyle)
-                .background(surfaceColor.copy(alpha = 0.72f))
+                .then(if (captureBackdrop) Modifier.hazeBlur(input = hazeInput, style = blurStyle) else Modifier)
+                .background(if (captureBackdrop) surfaceColor.copy(alpha = 0.88f) else surfaceColor)
                 .border(1.dp, contentColor.copy(alpha = 0.08f), shape)
                 .semantics { paneTitle = menuTitle }
                 .heightIn(max = 560.dp)

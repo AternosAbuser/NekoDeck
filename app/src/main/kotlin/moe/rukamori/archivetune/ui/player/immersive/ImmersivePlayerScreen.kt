@@ -386,10 +386,10 @@ private fun ImmersiveBackdrop(
     val artworkPlaceholder = painterResource(R.drawable.immersive_artwork_placeholder)
     val canvasArtworkRequest = rememberOfflineArtworkImageRequest(canvas?.static)
     val blurRadius = remember(backdropBlurAmount) { backdropBlurAmount.coerceIn(0, 100).dp }
+    val blurBackdrop = !disableBlur && blurRadius > 0.dp
     val blurStyle =
-        remember(disableBlur, blurRadius) {
+        remember(blurRadius) {
             HazeBlurStyle {
-                blurEnabled(!disableBlur && blurRadius > 0.dp)
                 blurRadius(blurRadius)
                 noiseFactor(0f)
                 backgroundColor(Color.Transparent)
@@ -439,7 +439,7 @@ private fun ImmersiveBackdrop(
                 Modifier
                     .fillMaxSize()
                     .clipToBounds()
-                    .hazeSource(hazeState),
+                    .then(if (blurBackdrop) Modifier.hazeSource(hazeState) else Modifier),
         ) {
             if (canvasFrame != null && canvas != null) {
                 Image(
@@ -486,11 +486,17 @@ private fun ImmersiveBackdrop(
             modifier =
                 Modifier
                     .fillMaxSize()
-                    .hazeBlur(
-                        input = HazeInput.Sources(hazeState),
-                        style = blurStyle,
-                        performanceMode = HazePerformanceMode.Adaptive,
-                        expandLayerBounds = true,
+                    .then(
+                        if (blurBackdrop) {
+                            Modifier.hazeBlur(
+                                input = HazeInput.Sources(hazeState),
+                                style = blurStyle,
+                                performanceMode = HazePerformanceMode.Adaptive,
+                                expandLayerBounds = false,
+                            )
+                        } else {
+                            Modifier
+                        },
                     ).background(lowerScrim),
         )
 

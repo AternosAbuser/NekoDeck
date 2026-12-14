@@ -11,7 +11,6 @@ import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -26,8 +25,8 @@ import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.glass.GlassStyle
 import dev.chrisbanes.haze.glass.hazeGlass
-import moe.rukamori.archivetune.constants.DisableBlurKey
-import moe.rukamori.archivetune.utils.rememberPreference
+import moe.rukamori.archivetune.ui.theme.LocalVisualEffects
+import moe.rukamori.archivetune.ui.theme.VisualEffects
 
 @OptIn(ExperimentalHazeApi::class)
 @Composable
@@ -38,7 +37,7 @@ fun FloatingBarGlassBackground(
     modifier: Modifier = Modifier,
     artworkGlass: Boolean = false,
 ) {
-    val disableBlur by rememberPreference(DisableBlurKey, false)
+    val effects = LocalVisualEffects.current
     val colorScheme = MaterialTheme.colorScheme
     val surfaceColor =
         when {
@@ -48,10 +47,21 @@ fun FloatingBarGlassBackground(
         }
     val isDarkSurface = artworkGlass || pureBlack || colorScheme.surface.luminance() < colorScheme.onSurface.luminance()
 
-    if (disableBlur) {
+    if (effects == VisualEffects.Frosted) {
+        FloatingBarBlurBackground(
+            hazeState = hazeState,
+            isAcrylic = true,
+            pureBlack = pureBlack,
+            modifier = modifier.clip(shape).sonoraGlassRim(shape, forceLightRim = isDarkSurface),
+            tint = surfaceColor,
+        )
+        return
+    }
+
+    if (effects == VisualEffects.Tonal) {
         val fallbackFill =
             if (artworkGlass) {
-                Color(0xFF141824).copy(alpha = 0.84f)
+                Color(0xFF141824).copy(alpha = 0.94f)
             } else if (pureBlack) {
                 Color(0xFF0E1016).copy(alpha = 0.92f)
             } else {
@@ -117,7 +127,7 @@ fun FloatingBarGlassBackground(
                 .hazeGlass(
                     input = hazeInput,
                     style = glassStyle,
-                    performanceMode = HazePerformanceMode.Default,
+                    performanceMode = HazePerformanceMode.Adaptive,
                     expandLayerBounds = false,
                 ).background(brush = causticSheen, shape = shape)
                 .sonoraGlassRim(

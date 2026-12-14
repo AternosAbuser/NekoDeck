@@ -165,7 +165,8 @@ import moe.rukamori.archivetune.constants.BlurRadiusKey
 import moe.rukamori.archivetune.constants.ColorOsContentRevealProgress
 import moe.rukamori.archivetune.constants.colorOsOpenSpring
 import moe.rukamori.archivetune.constants.DarkModeKey
-import moe.rukamori.archivetune.constants.DisableBlurKey
+import moe.rukamori.archivetune.ui.theme.LocalVisualEffects
+import moe.rukamori.archivetune.ui.theme.VisualEffects
 import moe.rukamori.archivetune.constants.EnableHapticFeedbackKey
 import moe.rukamori.archivetune.constants.NavigationBarMode
 import moe.rukamori.archivetune.constants.PlayerBackgroundStyle
@@ -368,7 +369,7 @@ fun BottomSheetPlayer(
     val (playerCustomContrast) = rememberPreference(PlayerCustomContrastKey, 1f)
     val (playerCustomBrightness) = rememberPreference(PlayerCustomBrightnessKey, 1f)
 
-    val (disableBlur) = rememberPreference(DisableBlurKey, false)
+    val disableBlur = LocalVisualEffects.current == VisualEffects.Tonal
     val (blurRadius) = rememberPreference(BlurRadiusKey, 48f)
     val (backdropEnabled) = rememberPreference(BackdropEnabledKey, defaultValue = true)
     val (backdropBlurAmount) = rememberPreference(BackdropBlurAmountKey, defaultValue = 40)
@@ -1186,11 +1187,16 @@ fun BottomSheetPlayer(
             ?.video
         val artworkCanvas = resolvedCanvas
 
+        val useTransportDeck = !playerUsesFixedBackground && when (playerDesignStyle) {
+            PlayerDesignStyle.V1, PlayerDesignStyle.V2, PlayerDesignStyle.V3,
+            PlayerDesignStyle.V4, PlayerDesignStyle.V6 -> true
+            else -> false
+        }
         val playerGlassState = remember { HazeState() }
 
         val controlsContent: @Composable ColumnScope.(MediaMetadata, Boolean) -> Unit = { mediaMetadata, landscape ->
             PlayerControlsContent(
-                glassState = if (disableBlur || playerUsesFixedBackground || playerDesignStyle == PlayerDesignStyle.V5 || playerDesignStyle == PlayerDesignStyle.V7) null else playerGlassState,
+                glassState = playerGlassState.takeIf { useTransportDeck },
                 mediaMetadata = mediaMetadata,
                 playerDesignStyle = playerDesignStyle,
                 sliderStyle = sliderStyle,
@@ -1228,7 +1234,7 @@ fun BottomSheetPlayer(
             playerDesignStyle != PlayerDesignStyle.V9 &&
             playerDesignStyle != PlayerDesignStyle.V10
         ) {
-            Box(Modifier.fillMaxSize().hazeSource(playerGlassState)) {
+            Box(Modifier.fillMaxSize().then(if (useTransportDeck && !disableBlur) Modifier.hazeSource(playerGlassState) else Modifier)) {
             PlayerBackground(
                 playerBackground = playerBackground,
                 mediaMetadata = mediaMetadata,

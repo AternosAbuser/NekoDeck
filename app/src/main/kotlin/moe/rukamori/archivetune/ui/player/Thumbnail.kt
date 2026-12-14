@@ -95,7 +95,8 @@ import moe.rukamori.archivetune.canvas.CanvasVideo
 import moe.rukamori.archivetune.constants.BackdropBlurAmountKey
 import moe.rukamori.archivetune.constants.BackdropEnabledKey
 import moe.rukamori.archivetune.constants.CropThumbnailToSquareKey
-import moe.rukamori.archivetune.constants.DisableBlurKey
+import moe.rukamori.archivetune.ui.theme.LocalVisualEffects
+import moe.rukamori.archivetune.ui.theme.VisualEffects
 import moe.rukamori.archivetune.constants.EnableHapticFeedbackKey
 import moe.rukamori.archivetune.constants.HidePlayerThumbnailKey
 import moe.rukamori.archivetune.constants.PlayerBackgroundStyle
@@ -155,7 +156,7 @@ fun Thumbnail(
             defaultValue = 28f,
         )
     val cropThumbnailToSquare by rememberPreference(CropThumbnailToSquareKey, false)
-    val (disableBlur) = rememberPreference(DisableBlurKey, false)
+    val disableBlur = LocalVisualEffects.current == VisualEffects.Tonal
     val (backdropEnabled) = rememberPreference(BackdropEnabledKey, defaultValue = true)
     val (backdropBlurAmount) = rememberPreference(BackdropBlurAmountKey, defaultValue = 40)
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsState()

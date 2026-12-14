@@ -7,6 +7,7 @@
 
 package moe.rukamori.archivetune.ui.component
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -14,26 +15,37 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import dev.chrisbanes.haze.ExperimentalHazeApi
+import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.blur.HazeBlurStyle
 import dev.chrisbanes.haze.blur.HazeColorEffect
 import dev.chrisbanes.haze.blur.hazeBlur
 
+import moe.rukamori.archivetune.ui.theme.LocalVisualEffects
+import moe.rukamori.archivetune.ui.theme.VisualEffects
+
+@OptIn(ExperimentalHazeApi::class)
 @Composable
 fun FloatingBarBlurBackground(
     hazeState: HazeState,
     isAcrylic: Boolean,
     pureBlack: Boolean,
     modifier: Modifier = Modifier,
+    tint: Color? = null,
 ) {
-    val surfaceColor = if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainerHigh
+    val surfaceColor = tint ?: if (pureBlack) Color.Black else MaterialTheme.colorScheme.surfaceContainerHigh
+    if (LocalVisualEffects.current == VisualEffects.Tonal) {
+        Box(modifier.background(surfaceColor))
+        return
+    }
     val hazeInput = remember(hazeState) { HazeInput.Sources(hazeState) }
     val blurStyle = remember(isAcrylic, surfaceColor) {
         HazeBlurStyle {
             backgroundColor(surfaceColor)
-            blurRadius(if (isAcrylic) 32.dp else 8.dp)
-            noiseFactor(if (isAcrylic) 0.12f else 0f)
+            blurRadius(if (isAcrylic) 20.dp else 8.dp)
+            noiseFactor(if (isAcrylic) 0.04f else 0f)
             colorEffects(
                 listOf(
                     HazeColorEffect.tint(surfaceColor.copy(alpha = if (isAcrylic) 0.72f else 0.62f)),
@@ -46,7 +58,8 @@ fun FloatingBarBlurBackground(
         modifier = modifier.hazeBlur(
             input = hazeInput,
             style = blurStyle,
-            expandLayerBounds = true,
+            performanceMode = HazePerformanceMode.Adaptive,
+            expandLayerBounds = false,
         ),
     )
 }

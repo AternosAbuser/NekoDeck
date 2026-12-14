@@ -223,6 +223,13 @@ import moe.rukamori.archivetune.constants.LaunchCountKey
 import moe.rukamori.archivetune.constants.MiniPlayerBottomSpacing
 import moe.rukamori.archivetune.constants.MiniPlayerHeight
 import moe.rukamori.archivetune.constants.MiniPlayerLastAnchorKey
+import moe.rukamori.archivetune.constants.DisableBlurKey
+import moe.rukamori.archivetune.constants.MiniPlayerBackgroundStyle
+import moe.rukamori.archivetune.constants.MiniPlayerBackgroundStyleKey
+import moe.rukamori.archivetune.ui.theme.LocalVisualEffects
+import moe.rukamori.archivetune.ui.theme.VisualEffects
+import moe.rukamori.archivetune.ui.theme.rememberPowerSaveMode
+import moe.rukamori.archivetune.ui.theme.visualEffectsFor
 import moe.rukamori.archivetune.constants.NavigationBarAnimationSpec
 import moe.rukamori.archivetune.constants.NavigationBarBackgroundStyle
 import moe.rukamori.archivetune.constants.NavigationBarBackgroundStyleKey
@@ -819,10 +826,14 @@ class MainActivity : ComponentActivity() {
             val customThemeColorValue by rememberPreference(CustomThemeColorKey, defaultValue = "default")
             val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
             val defaultDisableAnimations = remember(this@MainActivity) { applicationContext.isLowRamDevice() }
-            val disableAnimations by rememberPreference(
+            val disableAnimationsPreference by rememberPreference(
                 DisableAnimationsKey,
                 defaultValue = defaultDisableAnimations,
             )
+            val powerSaveMode = rememberPowerSaveMode()
+            val disableAnimations = disableAnimationsPreference || powerSaveMode
+            val disableBlur by rememberPreference(DisableBlurKey, defaultValue = false)
+            val visualEffects = visualEffectsFor(Build.VERSION.SDK_INT, defaultDisableAnimations || powerSaveMode, disableBlur)
             val fontPreference by rememberEnumPreference(FontPreferenceKey, defaultValue = AppFontPreference.DEFAULT)
             val customFontUri by rememberPreference(CustomFontUriKey, defaultValue = "")
             val legacyUseSystemFont by rememberPreference(UseSystemFontKey, defaultValue = false)
@@ -1007,6 +1018,10 @@ class MainActivity : ComponentActivity() {
                         key = NavigationBarBackgroundStyleKey,
                         defaultValue = NavigationBarBackgroundStyle.GLASS,
                     )
+                    val miniPlayerBackgroundStyle by rememberEnumPreference(
+                        key = MiniPlayerBackgroundStyleKey,
+                        defaultValue = MiniPlayerBackgroundStyle.GLASS,
+                    )
                     val navigationBarMode by rememberEnumPreference(
                         key = NavigationBarModeKey,
                         defaultValue = NavigationBarMode.CONNECTED,
@@ -1163,6 +1178,15 @@ class MainActivity : ComponentActivity() {
                             playerMotion = true,
                         )
                     var homeOverflowMenuExpanded by rememberSaveable { mutableStateOf(false) }
+                    val captureMenuBackdrop = visualEffects != VisualEffects.Tonal &&
+                        (topAppBarOverflowExpanded || homeOverflowMenuExpanded)
+                    val captureDockBackdrop = visualEffects != VisualEffects.Tonal &&
+                        !playerBottomSheetState.isExpanded &&
+                        ((!useRail && shouldShowNavigationBar && navigationBarBackgroundStyle != NavigationBarBackgroundStyle.THEME) ||
+                            (!playerBottomSheetState.isDismissed && when (miniPlayerBackgroundStyle) {
+                                MiniPlayerBackgroundStyle.ACRYLIC, MiniPlayerBackgroundStyle.BLUR, MiniPlayerBackgroundStyle.GLASS -> true
+                                else -> false
+                            }))
                     val showHomeOverflowFab =
                         shouldShowHomeShuffleButton &&
                             !useRail &&
@@ -1652,6 +1676,7 @@ class MainActivity : ComponentActivity() {
                     CompositionLocalProvider(
                         LocalHapticFeedback provides customHaptic,
                         LocalAnimationsDisabled provides disableAnimations,
+                        LocalVisualEffects provides visualEffects,
                         LocalDatabase provides database,
                         LocalContentColor provides if (pureBlack) Color.White else contentColorFor(MaterialTheme.colorScheme.surface),
                         LocalPlayerConnection provides playerConnection,
@@ -2189,7 +2214,7 @@ class MainActivity : ComponentActivity() {
                                                     modifier =
                                                         Modifier
                                                             .fillMaxSize()
-                                                            .hazeSource(floatingBarsHazeState, zIndex = 1f)
+                                                            .then(if (captureDockBackdrop) Modifier.hazeSource(floatingBarsHazeState, zIndex = 1f) else Modifier)
                                                             .padding(
                                                                 bottom = if (!playerBottomSheetState.isDismissed) MiniPlayerHeight else 0.dp,
                                                             ).navigationBarsPadding(),
@@ -2464,7 +2489,7 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     },
-                                    modifier = Modifier.fillMaxSize().hazeSource(menuHazeState),
+                                    modifier = Modifier.fillMaxSize().then(if (captureMenuBackdrop) Modifier.hazeSource(menuHazeState) else Modifier),
                                 ) {
                                     var transitionDirection =
                                         AnimatedContentTransitionScope.SlideDirection.Left
@@ -2586,7 +2611,7 @@ class MainActivity : ComponentActivity() {
                                         },
                                         modifier =
                                             Modifier
-                                                .hazeSource(floatingBarsHazeState)
+                                                .then(if (captureDockBackdrop && !active) Modifier.hazeSource(floatingBarsHazeState) else Modifier)
                                                 .then(
                                                     if (isTvDevice) {
                                                         Modifier

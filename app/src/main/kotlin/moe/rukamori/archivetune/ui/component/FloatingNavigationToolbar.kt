@@ -95,12 +95,12 @@ fun FloatingNavigationToolbar(
 
     val selectedIndex = primaryTabs.indexOfFirst(isSelected)
     val crispSpring = remember { spring<Float>(dampingRatio = 0.88f, stiffness = 780f) }
-    val lensPosition by animateFloatAsState(
+    val lensPosition = animateFloatAsState(
         targetValue = selectedIndex.coerceAtLeast(0).toFloat(),
         animationSpec = if (animationsDisabled) snap() else crispSpring,
         label = "sonoraDockLensPos",
     )
-    val lensAlpha by animateFloatAsState(
+    val lensAlpha = animateFloatAsState(
         targetValue = if (selectedIndex >= 0) 1f else 0f,
         animationSpec = if (animationsDisabled) snap() else motionScheme.fastEffectsSpec(),
         label = "sonoraDockLensAlpha",
@@ -172,8 +172,9 @@ fun FloatingNavigationToolbar(
                                             1f to lensRimBottom,
                                         )
                                     onDrawBehind {
-                                        if (lensAlpha > 0.01f && lensWidth > 0f) {
-                                            val clampedPos = lensPosition.coerceIn(0f, (count - 1).toFloat())
+                                        val alpha = lensAlpha.value
+                                        if (alpha > 0.01f && lensWidth > strokeWidth) {
+                                            val clampedPos = lensPosition.value.coerceIn(0f, (count - 1).toFloat())
                                             val left =
                                                 (
                                                     if (layoutDirection == LayoutDirection.Ltr) {
@@ -187,7 +188,7 @@ fun FloatingNavigationToolbar(
                                                 topLeft = Offset(left, 0f),
                                                 size = Size(lensWidth, lensHeight),
                                                 cornerRadius = cornerRadius,
-                                                alpha = lensAlpha,
+                                                alpha = alpha,
                                             )
                                             drawRoundRect(
                                                 brush = rimBrush,
@@ -195,7 +196,7 @@ fun FloatingNavigationToolbar(
                                                 size = Size(lensWidth - strokeWidth, lensHeight - strokeWidth),
                                                 cornerRadius = cornerRadius,
                                                 style = Stroke(width = strokeWidth),
-                                                alpha = lensAlpha,
+                                                alpha = alpha,
                                             )
                                         }
                                     }
