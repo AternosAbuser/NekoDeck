@@ -27,6 +27,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -201,8 +202,6 @@ private fun NewMiniPlayer(
         rememberMiniPlayerContentColors(
             useArtworkBackground = shouldUseArtworkBackground && backgroundPalette != null,
         )
-    val proximity =
-        if (navigationBarMode == NavigationBarMode.CONNECTED) navigationProximityProvider() else 0f
     val miniPlayerShape =
         remember {
             SonoraContinuousShape(26.dp)
@@ -228,6 +227,12 @@ private fun NewMiniPlayer(
                     .fillMaxWidth()
                     .height(MiniPlayerHeight)
                     .offset { IntOffset(offsetX.roundToInt(), 0) }
+                    .shadow(
+                        elevation = if (pureBlack) 12.dp else 8.dp,
+                        shape = RoundedCornerShape(26.dp),
+                        ambientColor = Color.Black.copy(alpha = 0.24f),
+                        spotColor = Color.Black.copy(alpha = 0.20f),
+                    )
                     .clip(miniPlayerShape),
         ) {
             MiniPlayerBackground(

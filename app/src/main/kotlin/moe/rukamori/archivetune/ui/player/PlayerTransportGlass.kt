@@ -40,10 +40,10 @@ internal fun PlayerTransportGlass(
                 .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
                 .padding(horizontal = 10.dp, vertical = if (fillHeight) 2.dp else 6.dp)
                 .shadow(
-                    elevation = 16.dp,
-                    shape = shape,
-                    ambientColor = Color.Black.copy(alpha = 0.32f),
-                    spotColor = Color.Black.copy(alpha = 0.28f),
+                    elevation = 14.dp,
+                    shape = androidx.compose.foundation.shape.RoundedCornerShape(34.dp),
+                    ambientColor = Color.Black.copy(alpha = 0.28f),
+                    spotColor = Color.Black.copy(alpha = 0.24f),
                 ).clip(shape),
     ) {
         FloatingBarGlassBackground(

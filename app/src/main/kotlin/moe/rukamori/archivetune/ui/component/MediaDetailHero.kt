@@ -116,11 +116,10 @@ public fun MediaDetailHero(
     ) {
         val framedArtShape = remember { SonoraContinuousShape(28.dp) }
         if (artworkBackdrop) {
-            AsyncImage(
+            CachedBlurredArtwork(
                 model = artRequest,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize().blur(24.dp, edgeTreatment = androidx.compose.ui.draw.BlurredEdgeTreatment.Rectangle),
+                blurIntensity = 0.85f,
+                modifier = Modifier.matchParentSize(),
             )
         }
 

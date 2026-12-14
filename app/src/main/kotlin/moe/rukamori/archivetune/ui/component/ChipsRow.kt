@@ -56,6 +56,9 @@ import moe.rukamori.archivetune.LocalAnimationsDisabled
 import moe.rukamori.archivetune.R
 import moe.rukamori.archivetune.ui.screens.OptionStats
 
+private val SelectedChipShape = SonoraContinuousShape(14.dp)
+private val UnselectedChipShape = SonoraContinuousShape(24.dp)
+
 @Composable
 fun <E> ChipsRow(
     chips: List<Pair<E, String>>,
@@ -65,6 +68,7 @@ fun <E> ChipsRow(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     icons: Map<E, Int> = emptyMap(),
 ) {
+    val colorScheme = MaterialTheme.colorScheme
     Row(
         modifier =
             modifier
@@ -77,18 +81,12 @@ fun <E> ChipsRow(
         chips.forEach { (value, label) ->
             val isSelected = currentValue == value
             val iconRes = icons[value]
-            val disableAnimations = LocalAnimationsDisabled.current
-            val chipCorner by animateDpAsState(
-                targetValue = if (isSelected) 14.dp else 26.dp,
-                animationSpec = if (disableAnimations) snap() else tween(durationMillis = 180),
-                label = "sonoraChipCorner",
-            )
-            val chipShape = remember(chipCorner) { SonoraContinuousShape(chipCorner) }
+            val chipShape = if (isSelected) SelectedChipShape else UnselectedChipShape
 
             FilterChip(
                 selected = isSelected,
                 onClick = { onValueUpdate(value) },
-                label = { Text(label) },
+                label = { Text(label, style = MaterialTheme.typography.labelLarge) },
                 leadingIcon = {
                     if (isSelected) {
                         Icon(
@@ -109,15 +107,15 @@ fun <E> ChipsRow(
                 colors =
                     FilterChipDefaults.filterChipColors(
                         containerColor = containerColor,
-                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                        selectedLeadingIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        selectedContainerColor = colorScheme.primaryContainer,
+                        selectedLabelColor = colorScheme.onPrimaryContainer,
+                        selectedLeadingIconColor = colorScheme.onPrimaryContainer,
                     ),
                 modifier =
                     if (isSelected) {
                         Modifier.sonoraGlassRim(shape = chipShape, width = 0.8.dp, intensity = 0.75f)
                     } else {
-                        Modifier
+                        Modifier.sonoraGlassRim(shape = chipShape, width = 0.5.dp, intensity = 0.25f)
                     },
             )
 

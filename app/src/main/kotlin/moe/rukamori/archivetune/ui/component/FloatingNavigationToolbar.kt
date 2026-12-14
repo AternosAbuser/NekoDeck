@@ -135,10 +135,10 @@ fun FloatingNavigationToolbar(
                             .weight(1f)
                             .fillMaxHeight()
                             .shadow(
-                                elevation = if (isDark) 14.dp else 10.dp,
-                                shape = pillShape,
-                                ambientColor = Color.Black.copy(alpha = 0.28f),
-                                spotColor = Color.Black.copy(alpha = 0.24f),
+                                elevation = if (isDark) 12.dp else 8.dp,
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                                ambientColor = Color.Black.copy(alpha = 0.24f),
+                                spotColor = Color.Black.copy(alpha = 0.20f),
                             ).clip(pillShape),
                 ) {
                     SonoraDockSurface(
@@ -259,10 +259,10 @@ fun FloatingNavigationToolbar(
                         Modifier
                             .size(NavigationBarHeight)
                             .shadow(
-                                elevation = if (isDark) 14.dp else 10.dp,
-                                shape = pillShape,
-                                ambientColor = Color.Black.copy(alpha = 0.28f),
-                                spotColor = Color.Black.copy(alpha = 0.24f),
+                                elevation = if (isDark) 12.dp else 8.dp,
+                                shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
+                                ambientColor = Color.Black.copy(alpha = 0.24f),
+                                spotColor = Color.Black.copy(alpha = 0.20f),
                             ).clip(pillShape)
                             .selectable(selected = searchSelected, role = Role.Tab, onClick = onSearchClick)
                             .semantics { contentDescription = searchTitle },

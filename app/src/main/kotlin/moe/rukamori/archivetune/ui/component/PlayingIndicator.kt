@@ -8,35 +8,37 @@
 package moe.rukamori.archivetune.ui.component
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import moe.rukamori.archivetune.LocalAnimationsDisabled
 import moe.rukamori.archivetune.R
 import moe.rukamori.archivetune.constants.ThumbnailCornerRadius
-import kotlin.random.Random
+import kotlin.math.PI
+import kotlin.math.sin
 
 @Composable
 fun PlayingIndicator(
@@ -46,46 +48,62 @@ fun PlayingIndicator(
     barWidth: Dp = 4.dp,
     cornerRadius: Dp = ThumbnailCornerRadius,
 ) {
-    val animatables =
-        remember {
-            List(bars) {
-                Animatable(0.1f)
-            }
+    val animationsDisabled = LocalAnimationsDisabled.current
+    val phaseState =
+        if (animationsDisabled) {
+            null
+        } else {
+            val transition = rememberInfiniteTransition(label = "sonoraPlayingPulse")
+            transition.animateFloat(
+                initialValue = 0f,
+                targetValue = (2.0 * PI).toFloat(),
+                animationSpec =
+                    infiniteRepeatable(
+                        animation = tween(durationMillis = 1050, easing = LinearEasing),
+                        repeatMode = RepeatMode.Restart,
+                    ),
+                label = "sonoraPulsePhase",
+            )
         }
 
-    LaunchedEffect(Unit) {
-        delay(300)
-        animatables.forEach { animatable ->
-            launch {
-                while (true) {
-                    animatable.animateTo(Random.nextFloat() * 0.9f + 0.1f)
-                    delay(50)
-                }
-            }
-        }
-    }
+    val barCount = bars.coerceAtLeast(1)
+    val gap = 4.dp
+    val totalWidth = barWidth * barCount + gap * (barCount - 1)
 
-    Row(
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.Bottom,
-        modifier = modifier,
-    ) {
-        animatables.forEach { animatable ->
-            Canvas(
-                modifier =
-                    Modifier
-                        .fillMaxHeight()
-                        .width(barWidth),
-            ) {
-                drawRoundRect(
-                    color = color,
-                    topLeft = Offset(x = 0f, y = size.height * (1 - animatable.value)),
-                    size = size.copy(height = animatable.value * size.height),
-                    cornerRadius = CornerRadius(cornerRadius.toPx()),
-                )
-            }
-        }
-    }
+    Spacer(
+        modifier =
+            modifier
+                .width(totalWidth)
+                .drawWithCache {
+                    val bw = barWidth.toPx()
+                    val gapPx = gap.toPx()
+                    val cr = CornerRadius(cornerRadius.toPx())
+                    onDrawBehind {
+                        val phase = phaseState?.value ?: 0.9f
+                        for (i in 0 until barCount) {
+                            val freqOffset = i * 1.45f
+                            val wave =
+                                if (phaseState == null) {
+                                    when (i % 3) {
+                                        0 -> 0.55f
+                                        1 -> 0.90f
+                                        else -> 0.68f
+                                    }
+                                } else {
+                                    (0.22f + 0.78f * (0.5f + 0.5f * sin(phase + freqOffset)))
+                                }
+                            val h = (size.height * wave).coerceAtLeast(bw)
+                            val left = i * (bw + gapPx)
+                            drawRoundRect(
+                                color = color,
+                                topLeft = Offset(left, size.height - h),
+                                size = Size(bw, h),
+                                cornerRadius = cr,
+                            )
+                        }
+                    }
+                },
+    )
 }
 
 @Composable
@@ -99,6 +117,7 @@ fun PlayingIndicatorBox(
         visible = isActive,
         enter = fadeIn(tween(500)),
         exit = fadeOut(tween(500)),
+        modifier = modifier,
     ) {
         Box(
             contentAlignment = Alignment.Center,
@@ -107,7 +126,7 @@ fun PlayingIndicatorBox(
             if (playWhenReady) {
                 PlayingIndicator(
                     color = color,
-                    modifier = Modifier.height(24.dp),
+                    modifier = Modifier.height(22.dp),
                 )
             } else {
                 Icon(

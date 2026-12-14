@@ -344,6 +344,7 @@ private fun MiniPlayerArtwork(
     mediaMetadata: MediaMetadata?,
     progress: () -> Float,
     isLoading: Boolean,
+    isPlaying: Boolean,
     colors: MiniPlayerContentColors,
     modifier: Modifier = Modifier,
 ) {
@@ -391,6 +392,24 @@ private fun MiniPlayerArtwork(
                     modifier = Modifier.size(26.dp),
                     color = colors.progress,
                     trackColor = colors.progressTrack,
+                )
+            }
+        } else if (isPlaying) {
+            Box(
+                modifier =
+                    Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(3.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.56f))
+                        .padding(horizontal = 4.dp, vertical = 3.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                moe.rukamori.archivetune.ui.component.PlayingIndicator(
+                    color = Color.White,
+                    bars = 3,
+                    barWidth = 2.dp,
+                    modifier = Modifier.height(9.dp),
                 )
             }
         }
@@ -454,7 +473,7 @@ private fun MiniPlayerTransportButton(
     if (isPrimary) {
         FilledIconButton(
             onClick = handleClick,
-            shape = SonoraContinuousShape(primaryCorner),
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(primaryCorner),
             modifier = modifier.size(46.dp),
             enabled = enabled,
             colors = buttonColors,
@@ -602,6 +621,7 @@ fun NewMiniPlayerContent(
                 mediaMetadata = mediaMetadata,
                 progress = progressProvider,
                 isLoading = isLoading,
+                isPlaying = isPlaying,
                 colors = colors,
             )
 

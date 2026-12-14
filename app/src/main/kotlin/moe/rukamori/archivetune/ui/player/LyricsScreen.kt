@@ -618,15 +618,11 @@ private fun AppleMusicBackground(
             label = "lyrics-apple-background",
         ) { thumbnailUrl ->
             if (thumbnailUrl != null) {
-                AsyncImage(
+                moe.rukamori.archivetune.ui.component.CachedBlurredArtwork(
                     model = thumbnailUrl,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .blur(46.dp)
-                            .alpha(0.62f),
+                    blurIntensity = 1.0f,
+                    alpha = 0.62f,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }

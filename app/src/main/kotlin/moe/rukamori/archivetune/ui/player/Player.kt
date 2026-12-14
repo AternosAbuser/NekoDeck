@@ -1257,11 +1257,11 @@ fun BottomSheetPlayer(
                 playerCustomBrightness = playerCustomBrightness,
             )
                 if (!disableBlur && playerBackground == PlayerBackgroundStyle.GRADIENT) {
-                    AsyncImage(
+                    moe.rukamori.archivetune.ui.component.CachedBlurredArtwork(
                         model = mediaMetadata?.thumbnailUrl,
-                        contentDescription = null,
-                        contentScale = ContentScale.Crop,
-                        modifier = Modifier.fillMaxSize().blur(24.dp).graphicsLayer { alpha = 0.32f },
+                        blurIntensity = 0.85f,
+                        alpha = 0.34f,
+                        modifier = Modifier.fillMaxSize(),
                     )
                 }
             }
@@ -2065,18 +2065,25 @@ private fun V8PlayerBackdrop(
 
     Box(modifier.fillMaxSize().background(Color.Black)) {
         if (backdropRequest != null) {
-            AsyncImage(
-                model = backdropRequest,
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.matchParentSize()
-                    .then(if (blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier),
-                onState = { state ->
-                    if (state is coil3.compose.AsyncImagePainter.State.Error) {
-                        getNextFallbackUrl(currentUrl)?.let { currentUrl = it }
-                    }
-                },
-            )
+            if (backdropBlurAmount > 0) {
+                moe.rukamori.archivetune.ui.component.CachedBlurredArtwork(
+                    model = currentUrl,
+                    blurIntensity = (backdropBlurAmount.coerceIn(0, 100) / 100f).coerceAtLeast(0.15f),
+                    modifier = Modifier.matchParentSize(),
+                )
+            } else {
+                AsyncImage(
+                    model = backdropRequest,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize(),
+                    onState = { state ->
+                        if (state is coil3.compose.AsyncImagePainter.State.Error) {
+                            getNextFallbackUrl(currentUrl)?.let { currentUrl = it }
+                        }
+                    },
+                )
+            }
         }
         Box(Modifier.matchParentSize().background(scrim))
     }

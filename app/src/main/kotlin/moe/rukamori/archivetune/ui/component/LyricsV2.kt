@@ -547,7 +547,7 @@ fun LyricsV2(
                                         },
                                     bottom = (lyricsLineSpacing * 8).dp,
                                 ).then(
-                                    if (lyricsLineBlur) {
+                                    if (lyricsLineBlur && moe.rukamori.archivetune.ui.theme.LocalVisualEffects.current == moe.rukamori.archivetune.ui.theme.VisualEffects.Refractive && animatedInstrBlur > 0.3f) {
                                         Modifier.blur(
                                             radiusX = animatedInstrBlur.dp,
                                             radiusY = animatedInstrBlur.dp,
@@ -734,7 +734,7 @@ fun LyricsV2(
                                         },
                                     bottom = (lyricsLineSpacing * 8).dp,
                                 ).then(
-                                    if (lyricsLineBlur) {
+                                    if (lyricsLineBlur && moe.rukamori.archivetune.ui.theme.LocalVisualEffects.current == moe.rukamori.archivetune.ui.theme.VisualEffects.Refractive && animatedBlur > 0.3f) {
                                         Modifier.blur(
                                             radiusX = animatedBlur.dp,
                                             radiusY = animatedBlur.dp,

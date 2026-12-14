@@ -1029,7 +1029,7 @@ fun Lyrics(
                                     horizontal = 24.dp,
                                     vertical = 8.dp,
                                 ).then(
-                                    if (lyricsLineBlur) {
+                                    if (lyricsLineBlur && moe.rukamori.archivetune.ui.theme.LocalVisualEffects.current == moe.rukamori.archivetune.ui.theme.VisualEffects.Refractive && animatedBlur > 0.3f) {
                                         Modifier.blur(
                                             radiusX = animatedBlur.dp,
                                             radiusY = animatedBlur.dp,
@@ -1038,8 +1038,8 @@ fun Lyrics(
                                     } else {
                                         Modifier
                                     },
-                                ).alpha(animatedAlpha)
-                                .graphicsLayer {
+                                ).graphicsLayer {
+                                    alpha = animatedAlpha
                                     scaleX = animatedScale
                                     scaleY = animatedScale
                                 }

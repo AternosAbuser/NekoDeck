@@ -780,14 +780,10 @@ private fun TopSongRecapCard(
                     onLongClick = onLongClick,
                 ),
     ) {
-        AsyncImage(
+        moe.rukamori.archivetune.ui.component.CachedBlurredArtwork(
             model = imageModel,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .blur(18.dp),
+            blurIntensity = 0.72f,
+            modifier = Modifier.fillMaxSize(),
         )
         Box(
             modifier =
