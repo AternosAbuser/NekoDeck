@@ -340,7 +340,7 @@ fun DiscordSettings(navController: NavController) {
     val (button2CustomUrl) =
         rememberPreference(
             key = DiscordActivityButton2CustomUrlKey,
-            defaultValue = "https://github.com/DescartesOS/packages_apps_Sonora",
+            defaultValue = "https://github.com/n0escape-exe/Sonora-MusicPlayer",
         )
 
     val (activityType, onActivityTypeChange) =
@@ -1201,7 +1201,7 @@ fun RichPresence(
     button2Label: String = "Go to Sonora",
     button2Enabled: Boolean = true,
     button2UrlSource: String = "custom",
-    button2CustomUrl: String = "https://github.com/DescartesOS/packages_apps_Sonora",
+    button2CustomUrl: String = "https://github.com/n0escape-exe/Sonora-MusicPlayer",
     isPlaying: Boolean = false,
 ) {
     val context = LocalContext.current

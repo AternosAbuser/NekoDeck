@@ -113,8 +113,8 @@ This file should be reviewed whenever Sonora changes its permissions, storage mo
 
 For questions or corrections, use the project repository and issue tracker.
 
-- Repository: [https://github.com/DescartesOS/packages_apps_Sonora](https://github.com/DescartesOS/packages_apps_Sonora)
-- Issues: [https://github.com/DescartesOS/packages_apps_Sonora/issues](https://github.com/DescartesOS/packages_apps_Sonora/issues)
+- Repository: [https://github.com/n0escape-exe/Sonora-MusicPlayer](https://github.com/n0escape-exe/Sonora-MusicPlayer)
+- Issues: [https://github.com/n0escape-exe/Sonora-MusicPlayer/issues](https://github.com/n0escape-exe/Sonora-MusicPlayer/issues)
 
 ## Technical Appendix
 

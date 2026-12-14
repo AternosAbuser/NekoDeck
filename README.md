@@ -1,6 +1,6 @@
 # Sonora
 
-Sonora is the expressive Material 3 & Liquid Glass music player for **DescartesOS**, developed by [lostsignal-502](https://github.com/lostsignal-502).
+Sonora is an open-source Android music player based on ArchiveTune. The original Sonora was developed by [lostsignal-502](https://github.com/lostsignal-502).
 
 ## Highlights
 

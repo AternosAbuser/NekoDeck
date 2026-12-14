@@ -601,6 +601,6 @@ class AboutViewModel
         private companion object {
             const val MaxDisplayedContributors = 20
             const val DebugBuildBadge = "DEBUG"
-            const val ContributorsReadMoreUrl = "https://github.com/DescartesOS/packages_apps_Sonora/graphs/contributors"
+            const val ContributorsReadMoreUrl = "https://github.com/n0escape-exe/Sonora-MusicPlayer/graphs/contributors"
         }
     }

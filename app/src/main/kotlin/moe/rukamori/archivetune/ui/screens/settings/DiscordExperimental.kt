@@ -88,7 +88,7 @@ fun DiscordExperimental(navController: NavController) {
     val (button2CustomUrl, onButton2CustomUrlChange) =
         rememberPreference(
             key = DiscordActivityButton2CustomUrlKey,
-            defaultValue = "https://github.com/DescartesOS/packages_apps_Sonora",
+            defaultValue = "https://github.com/n0escape-exe/Sonora-MusicPlayer",
         )
 
     Scaffold { inner ->

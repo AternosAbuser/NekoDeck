@@ -194,7 +194,7 @@ class AboutContributorsRepository
 
         private companion object {
             const val ContributorsLimit = 20
-            const val GitHubOwner = "DescartesOS"
-            const val GitHubRepo = "packages_apps_Sonora"
+            const val GitHubOwner = moe.rukamori.archivetune.BuildConfig.GITHUB_OWNER
+            const val GitHubRepo = moe.rukamori.archivetune.BuildConfig.GITHUB_REPO
         }
     }
