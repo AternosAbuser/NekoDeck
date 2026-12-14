@@ -43,6 +43,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
@@ -230,6 +232,7 @@ import moe.rukamori.archivetune.ui.theme.LocalVisualEffects
 import moe.rukamori.archivetune.ui.theme.VisualEffects
 import moe.rukamori.archivetune.ui.theme.rememberPowerSaveMode
 import moe.rukamori.archivetune.ui.theme.visualEffectsFor
+import moe.rukamori.archivetune.constants.colorOsOpenSpring
 import moe.rukamori.archivetune.constants.NavigationBarAnimationSpec
 import moe.rukamori.archivetune.constants.NavigationBarBackgroundStyle
 import moe.rukamori.archivetune.constants.NavigationBarBackgroundStyleKey
@@ -899,7 +902,7 @@ class MainActivity : ComponentActivity() {
                     return@LaunchedEffect
                 }
                 playerConnection.service.currentMediaMetadata.collectLatest { song ->
-                    if (song != null) {
+                    if (song?.thumbnailUrl != null) {
                         withContext(Dispatchers.Default) {
                             try {
                                 val result =
@@ -907,6 +910,7 @@ class MainActivity : ComponentActivity() {
                                         ImageRequest
                                             .Builder(this@MainActivity)
                                             .data(song.thumbnailUrl)
+                                            .size(96, 96)
                                             .allowHardware(false)
                                             .build(),
                                     )
@@ -914,6 +918,8 @@ class MainActivity : ComponentActivity() {
                                 withContext(Dispatchers.Main) {
                                     themeColor = extractedColor ?: DefaultThemeColor
                                 }
+                            } catch (e: CancellationException) {
+                                throw e
                             } catch (e: Exception) {
                                 withContext(Dispatchers.Main) {
                                     themeColor = DefaultThemeColor
@@ -921,7 +927,7 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     } else {
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        if (song != null || Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                             themeColor = DefaultThemeColor
                         } else {
                             val wallpaperColor = extractWallpaperThemeColor(this@MainActivity)
@@ -2533,7 +2539,7 @@ class MainActivity : ComponentActivity() {
                                                 ) {
                                                     fadeIn(tween(250))
                                                 } else {
-                                                    slideInHorizontally(animationSpec = tween(250)) { -it }
+                                                    fadeIn(tween(170)) + slideInHorizontally(animationSpec = colorOsOpenSpring()) { -it / 8 }
                                                 }
                                             }
                                         }
@@ -2550,7 +2556,7 @@ class MainActivity : ComponentActivity() {
                                                 ) {
                                                     fadeOut(tween(200))
                                                 } else {
-                                                    slideOutHorizontally(animationSpec = tween(200)) { it }
+                                                    fadeOut(tween(160)) + slideOutHorizontally(animationSpec = tween(180)) { it / 6 }
                                                 }
                                             }
                                         }
@@ -2575,7 +2581,9 @@ class MainActivity : ComponentActivity() {
                                             ) {
                                                 fadeIn(tween(250))
                                             } else {
-                                                fadeIn(tween(250)) + slideInHorizontally(animationSpec = tween(250)) { it }
+                                                fadeIn(tween(210)) +
+                                                    scaleIn(animationSpec = colorOsOpenSpring(), initialScale = 0.97f) +
+                                                    slideInHorizontally(animationSpec = colorOsOpenSpring()) { it / 6 }
                                             }
                                         },
                                         exitTransition = {
@@ -2586,7 +2594,9 @@ class MainActivity : ComponentActivity() {
                                             ) {
                                                 fadeOut(tween(200))
                                             } else {
-                                                fadeOut(tween(200)) + slideOutHorizontally(animationSpec = tween(200)) { -it }
+                                                fadeOut(tween(155)) +
+                                                    scaleOut(animationSpec = tween(180), targetScale = 0.97f) +
+                                                    slideOutHorizontally(animationSpec = tween(180)) { -it / 12 }
                                             }
                                         },
                                         popEnterTransition = backEnterTransition,

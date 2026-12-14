@@ -1872,6 +1872,7 @@ fun PlayerControlsContent(
     currentFormat: FormatEntity? = null,
     landscape: Boolean = false,
     glassState: dev.chrisbanes.haze.HazeState? = null,
+    artworkGlass: Boolean = false,
 ) {
     val currentSong by playerConnection.currentSong.collectAsState(initial = null)
     val currentSongLiked = currentSong?.song?.liked == true
@@ -1883,7 +1884,7 @@ fun PlayerControlsContent(
         label = "playPauseRoundness",
     )
 
-    PlayerTransportGlass(glassState) {
+    PlayerTransportGlass(glassState, artworkGlass, fillHeight = landscape) {
         PlayerControlsLayout(
             landscape = landscape,
             playbackContent = {

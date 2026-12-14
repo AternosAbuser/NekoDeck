@@ -124,7 +124,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.media3.common.C
 import androidx.media3.common.Player.STATE_BUFFERING
 import androidx.media3.common.Player.STATE_ENDED
@@ -893,64 +896,75 @@ fun BottomSheetPlayer(
         },
     )
 
-    LaunchedEffect(mediaMetadata?.id, playbackState, aodModeEnabled) {
-        val startTime = SystemClock.elapsedRealtime()
-        if (playbackState == STATE_READY) {
-            while (isActive) {
-                delay(if (aodModeEnabled) 500L else 250L)
-                val isTransitioning = playerConnection.player.currentMediaItem?.mediaId != mediaMetadata?.id
-                val currentPlayerPosition = playerConnection.player.currentPosition
-                val currentPlayerDuration = playerConnection.player.duration
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val showPlaybackProgress = state.isExpandedOrExpanding || (!state.isCollapsed && !state.isDismissed)
+    LaunchedEffect(lifecycle, mediaMetadata?.id, playbackState, aodModeEnabled, showPlaybackProgress, isPlaying) {
+        if (!showPlaybackProgress) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val startTime = SystemClock.elapsedRealtime()
+            if (playbackState == STATE_READY) {
+                while (isActive) {
+                    val isTransitioning = playerConnection.player.currentMediaItem?.mediaId != mediaMetadata?.id
+                    val currentPlayerPosition = playerConnection.player.currentPosition
+                    val currentPlayerDuration = playerConnection.player.duration
 
-                if (isTransitioning) {
-                    val elapsedSinceStart = SystemClock.elapsedRealtime() - startTime
-                    position = elapsedSinceStart
-                    mediaMetadata?.let {
-                        val metaDuration = it.duration.toLong() * 1000
-                        duration = if (metaDuration > 0) metaDuration else 0L
-                    }
-                } else {
-                    position = currentPlayerPosition
-                    if (currentPlayerDuration > 0L && currentPlayerDuration != C.TIME_UNSET) {
-                        duration = currentPlayerDuration
-                    } else if (duration <= 0L || duration == C.TIME_UNSET) {
+                    if (isTransitioning) {
+                        val elapsedSinceStart = SystemClock.elapsedRealtime() - startTime
+                        position = elapsedSinceStart
                         mediaMetadata?.let {
-                            val metadataDuration = it.duration.toLong() * 1000
-                            if (metadataDuration > 0L) duration = metadataDuration
+                            val metaDuration = it.duration.toLong() * 1000
+                            duration = if (metaDuration > 0) metaDuration else 0L
                         }
-                    }
-                    if (!isUserSeeking) {
-                        sliderPosition?.let { targetPosition ->
-                            val clampedTargetPosition =
-                                when {
-                                    currentPlayerDuration > 0L && currentPlayerDuration != C.TIME_UNSET -> {
-                                        targetPosition.coerceIn(0L, currentPlayerDuration)
-                                    }
+                    } else {
+                        position = currentPlayerPosition
+                        if (currentPlayerDuration > 0L && currentPlayerDuration != C.TIME_UNSET) {
+                            duration = currentPlayerDuration
+                        } else if (duration <= 0L || duration == C.TIME_UNSET) {
+                            mediaMetadata?.let {
+                                val metadataDuration = it.duration.toLong() * 1000
+                                if (metadataDuration > 0L) duration = metadataDuration
+                            }
+                        }
+                        if (!isUserSeeking) {
+                            sliderPosition?.let { targetPosition ->
+                                val clampedTargetPosition =
+                                    when {
+                                        currentPlayerDuration > 0L && currentPlayerDuration != C.TIME_UNSET -> {
+                                            targetPosition.coerceIn(0L, currentPlayerDuration)
+                                        }
 
-                                    else -> {
-                                        targetPosition.coerceAtLeast(0L)
+                                        else -> {
+                                            targetPosition.coerceAtLeast(0L)
+                                        }
                                     }
+                                if (abs(currentPlayerPosition - clampedTargetPosition) <= SeekbarSettleToleranceMs) {
+                                    sliderPosition = null
                                 }
-                            if (abs(currentPlayerPosition - clampedTargetPosition) <= SeekbarSettleToleranceMs) {
-                                sliderPosition = null
                             }
                         }
                     }
+                    delay(
+                        when {
+                            aodModeEnabled -> 500L
+                            isPlaying || isTransitioning -> 250L
+                            else -> 750L
+                        },
+                    )
                 }
-            }
-        } else {
-            mediaMetadata?.let {
-                val metaDuration = it.duration.toLong() * 1000
-                duration = if (metaDuration > 0) metaDuration else 0L
-            }
-            val matchesCurrent = playerConnection.player.currentMediaItem?.mediaId == mediaMetadata?.id
-            if (sliderPosition == null) {
-                position =
-                    if (matchesCurrent) {
-                        playerConnection.player.currentPosition.coerceAtLeast(0L)
-                    } else {
-                        0L
-                    }
+            } else {
+                mediaMetadata?.let {
+                    val metaDuration = it.duration.toLong() * 1000
+                    duration = if (metaDuration > 0) metaDuration else 0L
+                }
+                val matchesCurrent = playerConnection.player.currentMediaItem?.mediaId == mediaMetadata?.id
+                if (sliderPosition == null) {
+                    position =
+                        if (matchesCurrent) {
+                            playerConnection.player.currentPosition.coerceAtLeast(0L)
+                        } else {
+                            0L
+                        }
+                }
             }
         }
     }
@@ -1197,6 +1211,7 @@ fun BottomSheetPlayer(
         val controlsContent: @Composable ColumnScope.(MediaMetadata, Boolean) -> Unit = { mediaMetadata, landscape ->
             PlayerControlsContent(
                 glassState = playerGlassState.takeIf { useTransportDeck },
+                artworkGlass = playerBackground != PlayerBackgroundStyle.DEFAULT,
                 mediaMetadata = mediaMetadata,
                 playerDesignStyle = playerDesignStyle,
                 sliderStyle = sliderStyle,

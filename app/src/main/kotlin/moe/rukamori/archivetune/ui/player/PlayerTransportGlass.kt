@@ -7,6 +7,7 @@ package moe.rukamori.archivetune.ui.player
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
@@ -23,6 +24,8 @@ import moe.rukamori.archivetune.ui.component.SonoraContinuousShape
 @Composable
 internal fun PlayerTransportGlass(
     hazeState: HazeState?,
+    artworkGlass: Boolean,
+    fillHeight: Boolean,
     content: @Composable () -> Unit,
 ) {
     if (hazeState == null) {
@@ -34,7 +37,8 @@ internal fun PlayerTransportGlass(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 14.dp, vertical = 6.dp)
+                .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
+                .padding(horizontal = 10.dp, vertical = if (fillHeight) 2.dp else 6.dp)
                 .shadow(
                     elevation = 16.dp,
                     shape = shape,
@@ -46,14 +50,14 @@ internal fun PlayerTransportGlass(
             hazeState = hazeState,
             shape = shape,
             pureBlack = false,
-            artworkGlass = true,
+            artworkGlass = artworkGlass,
             modifier = Modifier.matchParentSize(),
         )
         Column(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .padding(top = 16.dp, bottom = 14.dp),
+                    .padding(vertical = if (fillHeight) 5.dp else 12.dp),
         ) {
             content()
         }

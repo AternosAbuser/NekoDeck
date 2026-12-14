@@ -23,6 +23,7 @@ import coil3.memory.MemoryCache
 import coil3.request.CachePolicy
 import coil3.request.allowHardware
 import coil3.request.crossfade
+import moe.rukamori.archivetune.utils.isLowRamDevice
 import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CancellationException
@@ -368,6 +369,7 @@ class App :
     }
 
     override fun newImageLoader(context: PlatformContext): ImageLoader {
+        val lowRam = context.isLowRamDevice()
         val smartTrimmer = dataStore[SmartTrimmerKey] ?: false
         val imageCacheConfig = resolveImageDiskCacheConfig(dataStore[MaxImageCacheSizeKey])
 
@@ -384,12 +386,12 @@ class App :
 
         return ImageLoader
             .Builder(this)
-            .crossfade(160)
+            .crossfade(if (lowRam) 0 else 140)
             .allowHardware(Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
             .memoryCache {
                 MemoryCache
                     .Builder()
-                    .maxSizePercent(this, 0.25)
+                    .maxSizePercent(this, if (lowRam) 0.12 else 0.20)
                     .build()
             }
             .diskCache(diskCache)
