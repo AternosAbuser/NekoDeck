@@ -14,9 +14,9 @@ import coil3.request.CachePolicy
 import coil3.request.ImageRequest
 
 @Composable
-internal fun rememberOfflineArtworkImageRequest(imageUrl: String?): ImageRequest? {
+internal fun rememberOfflineArtworkImageRequest(imageUrl: String?, maxSizePx: Int? = null): ImageRequest? {
     val context = LocalContext.current
-    return remember(context, imageUrl) {
+    return remember(context, imageUrl, maxSizePx) {
         imageUrl
             ?.trim()
             ?.takeIf(String::isNotBlank)
@@ -24,7 +24,8 @@ internal fun rememberOfflineArtworkImageRequest(imageUrl: String?): ImageRequest
                 ImageRequest
                     .Builder(context)
                     .data(url)
-                    .memoryCacheKey(url)
+                    .memoryCacheKey(if (maxSizePx == null) url else "$url#sonora-size=$maxSizePx")
+                    .apply { maxSizePx?.let { size(it, it) } }
                     .diskCacheKey(url)
                     .diskCachePolicy(CachePolicy.ENABLED)
                     .networkCachePolicy(CachePolicy.ENABLED)

@@ -20,6 +20,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -88,6 +89,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
 import moe.rukamori.archivetune.ui.component.LocalMenuState
+import moe.rukamori.archivetune.ui.component.SonoraContinuousShape
 import moe.rukamori.archivetune.ui.component.sonoraGlassRim
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -120,7 +122,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.MaterialShapes
-import kotlin.math.abs
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
@@ -144,7 +145,9 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.navigation.NavController
 import coil3.compose.AsyncImage
 import moe.rukamori.archivetune.canvas.CanvasSource
+import moe.rukamori.archivetune.LocalAnimationsDisabled
 import moe.rukamori.archivetune.R
+import moe.rukamori.archivetune.constants.colorOsOpenSpring
 import moe.rukamori.archivetune.constants.EnableHapticFeedbackKey
 import moe.rukamori.archivetune.constants.PlayerBackgroundStyle
 import moe.rukamori.archivetune.constants.PlayerDesignStyle
@@ -2687,7 +2690,7 @@ private fun V8Artwork(
     size: androidx.compose.ui.unit.Dp,
 ) {
     val artworkRequest = rememberOfflineArtworkImageRequest(artworkUrl)
-    val artworkShape = RoundedCornerShape(26.dp)
+    val artworkShape = remember { SonoraContinuousShape(32.dp) }
     Box(
         modifier =
             Modifier
@@ -2962,6 +2965,13 @@ internal fun V8TransportControls(
     onNextClick: () -> Unit,
 ) {
     val haptic = LocalHapticFeedback.current
+    val reducedMotion = LocalAnimationsDisabled.current
+    val corner by animateDpAsState(
+        targetValue = if (isPlaying) 25.dp else 40.dp,
+        animationSpec = if (reducedMotion) snap() else colorOsOpenSpring(),
+        label = "playPauseShape",
+    )
+    val playShape = remember(corner) { SonoraContinuousShape(corner) }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -2986,9 +2996,9 @@ internal fun V8TransportControls(
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onPlayPauseClick()
             },
-            shape = CircleShape,
-            color = foreground.copy(alpha = 0.14f),
-            modifier = Modifier.size(78.dp).sonoraGlassRim(CircleShape),
+            shape = playShape,
+            color = foreground,
+            modifier = Modifier.size(72.dp).sonoraGlassRim(playShape, intensity = 0.55f),
         ) {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -2997,7 +3007,7 @@ internal fun V8TransportControls(
                 if (isLoading) {
                     CircularWavyProgressIndicator(
                         modifier = Modifier.size(44.dp),
-                        color = foreground,
+                        color = Color(0xFF171C29),
                     )
                 } else {
                     Icon(
@@ -3015,8 +3025,8 @@ internal fun V8TransportControls(
                             } else {
                                 stringResource(R.string.play)
                             },
-                        tint = foreground,
-                        modifier = Modifier.size(52.dp),
+                        tint = Color(0xFF171C29),
+                        modifier = Modifier.size(44.dp),
                     )
                 }
             }
@@ -5101,14 +5111,19 @@ private fun EditorialDieCutArt(
         )
     }
     val targetPolygon = remember(mediaMetadataId) {
-        dieCuts[abs(mediaMetadataId.hashCode()) % dieCuts.size]
+        dieCuts[Math.floorMod(mediaMetadataId.hashCode(), dieCuts.size)]
     }
 
     var morphFrom by remember { mutableStateOf(targetPolygon) }
     var morphTo by remember { mutableStateOf(targetPolygon) }
     val morphProgress = remember { Animatable(1f) }
-    LaunchedEffect(targetPolygon) {
-        if (targetPolygon !== morphTo) {
+    val reducedMotion = LocalAnimationsDisabled.current
+    LaunchedEffect(targetPolygon, reducedMotion) {
+        if (reducedMotion) {
+            morphFrom = targetPolygon
+            morphTo = targetPolygon
+            morphProgress.snapTo(1f)
+        } else if (targetPolygon !== morphTo) {
             morphFrom = morphTo
             morphTo = targetPolygon
             morphProgress.snapTo(0f)
@@ -5126,13 +5141,10 @@ private fun EditorialDieCutArt(
         EditorialMorphShape(morph, morphProgress.value)
     }
 
-    val artScale by animateFloatAsState(
-        targetValue = if (isPlaying) 1f else 0.94f,
-        animationSpec = spring(
-            dampingRatio = Spring.DampingRatioMediumBouncy,
-            stiffness = Spring.StiffnessLow
-        ),
-        label = "EditorialArtScale"
+    val artScale = animateFloatAsState(
+        targetValue = if (isPlaying || reducedMotion) 1f else 0.94f,
+        animationSpec = if (reducedMotion) snap() else colorOsOpenSpring(),
+        label = "EditorialArtScale",
     )
 
     BoxWithConstraints(
@@ -5154,8 +5166,8 @@ private fun EditorialDieCutArt(
             modifier = Modifier
                 .size(artSize)
                 .graphicsLayer {
-                    scaleX = artScale
-                    scaleY = artScale
+                    scaleX = artScale.value
+                    scaleY = artScale.value
                 }
                 .clip(dieCutShape)
                 .background(accent),

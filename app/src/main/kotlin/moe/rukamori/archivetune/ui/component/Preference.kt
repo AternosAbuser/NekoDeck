@@ -115,7 +115,7 @@ private val PreferenceEntryHorizontalPadding = 22.dp
 private val PreferenceEntryVerticalPadding = 18.dp
 
 @Composable
-private fun rememberPreferenceIconShape(): Shape = remember { MaterialShapes.Ghostish.toShape() }
+private fun rememberPreferenceIconShape(): Shape = MaterialShapes.Ghostish.toShape()
 
 private fun segmentedPreferenceItemShape(
     index: Int,

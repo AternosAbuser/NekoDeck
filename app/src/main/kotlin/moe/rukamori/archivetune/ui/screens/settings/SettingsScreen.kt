@@ -191,7 +191,7 @@ fun SettingsScreen(
                     leadingIcon = { Icon(painterResource(R.drawable.search), null) },
                     trailingIcon = {
                         if (query.isNotEmpty()) {
-                            IconButton(onClick = { query = "" }) {
+                            androidx.compose.material3.IconButton(onClick = { query = "" }) {
                                 Icon(painterResource(R.drawable.close), stringResource(R.string.sonora_clear_search))
                             }
                         }

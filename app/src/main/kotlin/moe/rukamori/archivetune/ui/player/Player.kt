@@ -11,7 +11,6 @@ package moe.rukamori.archivetune.ui.player
 
 import android.content.Context
 import android.database.ContentObserver
-import android.graphics.Bitmap
 import android.media.AudioManager
 import android.os.Build
 import android.os.Handler
@@ -77,7 +76,6 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -96,10 +94,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -122,7 +118,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.graphics.drawable.toBitmap
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -141,7 +136,6 @@ import coil3.compose.AsyncImage
 import coil3.imageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
-import coil3.request.SuccessResult
 import coil3.request.allowHardware
 import coil3.toBitmap
 import dev.chrisbanes.haze.HazeState
@@ -211,7 +205,6 @@ import moe.rukamori.archivetune.ui.utils.ShowMediaInfo
 import moe.rukamori.archivetune.ui.utils.YtimgResizePolicy
 import moe.rukamori.archivetune.ui.utils.getNextFallbackUrl
 import moe.rukamori.archivetune.ui.utils.resize
-import moe.rukamori.archivetune.utils.ImageBlurUtils
 import moe.rukamori.archivetune.utils.makeTimeString
 import moe.rukamori.archivetune.utils.rememberEnumPreference
 import moe.rukamori.archivetune.utils.rememberLowDataModeActive
@@ -222,7 +215,7 @@ import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 private const val SeekbarSettleToleranceMs = 1_500L
-private const val V8BackdropArtworkSizePx = 1_024
+private const val V8BackdropArtworkSizePx = 480
 
 @Stable
 internal class DeviceMusicVolumeController(
@@ -1388,7 +1381,7 @@ fun BottomSheetPlayer(
                                 isMusicVideo = mediaMetadata?.isMusicVideo ?: false,
                             )
                         V8PlayerBackdrop(
-                            thumbnailUrl = v8SwapState.displayUrl,
+                            thumbnailUrl = v8SwapState.displayUrl.takeIf { backdropEnabled && !disableBlur },
                             backdropBlurAmount = backdropBlurAmount,
                         )
 
@@ -1682,7 +1675,7 @@ fun BottomSheetPlayer(
                                 isMusicVideo = mediaMetadata?.isMusicVideo ?: false,
                             )
                         V8PlayerBackdrop(
-                            thumbnailUrl = v8SwapState.displayUrl,
+                            thumbnailUrl = v8SwapState.displayUrl.takeIf { backdropEnabled && !disableBlur },
                             backdropBlurAmount = backdropBlurAmount,
                         )
 
@@ -2052,164 +2045,36 @@ private fun V8PlayerBackdrop(
             ),
         )
     }
-    val backdropRequest = rememberOfflineArtworkImageRequest(currentUrl)
-    val blurRadiusDp = 28.dp * (backdropBlurAmount.toFloat() / 100f)
+    val backdropRequest = rememberOfflineArtworkImageRequest(currentUrl, V8BackdropArtworkSizePx)
+    val blurRadius = 24.dp * (backdropBlurAmount.coerceIn(0, 100) / 100f)
+    val scrim = remember(currentUrl != null) {
+        val top = if (currentUrl == null) Color(0xFF151929) else Color.Black.copy(alpha = 0.44f)
+        Brush.verticalGradient(
+            0f to top,
+            0.58f to Color.Black.copy(alpha = 0.70f),
+            1f to Color.Black,
+        )
+    }
 
-    Box(
-        modifier =
-            modifier
-                .fillMaxSize()
-                .background(Color.Black),
-    ) {
-        if (currentUrl != null) {
-            val backdropHasBlur = backdropBlurAmount > 0
-            if (backdropHasBlur && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                AsyncImage(
-                    model = backdropRequest,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .then(if (blurRadiusDp > 0.dp) Modifier.blur(blurRadiusDp) else Modifier)
-                            .graphicsLayer {
-                                scaleX = 1.16f
-                                scaleY = 1.16f
-                                alpha = 0.66f
-                            },
-                    onState = { state ->
-                        if (state is coil3.compose.AsyncImagePainter.State.Error) {
-                            getNextFallbackUrl(currentUrl)?.let { currentUrl = it }
-                        }
-                    },
-                )
-            } else if (backdropHasBlur) {
-                BackdropBlurApi30(
-                    model = currentUrl,
-                    blurAmount = backdropBlurAmount,
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                scaleX = 1.16f
-                                scaleY = 1.16f
-                                alpha = 0.66f
-                            },
-                    onError = { failedUrl ->
-                        getNextFallbackUrl(failedUrl)?.let { currentUrl = it }
-                    },
-                )
-            } else {
-                AsyncImage(
-                    model = backdropRequest,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier =
-                        Modifier
-                            .fillMaxSize()
-                            .graphicsLayer {
-                                scaleX = 1.16f
-                                scaleY = 1.16f
-                                alpha = 0.66f
-                            },
-                    onState = { state ->
-                        if (state is coil3.compose.AsyncImagePainter.State.Error) {
-                            getNextFallbackUrl(currentUrl)?.let { currentUrl = it }
-                        }
-                    },
-                )
-            }
+    Box(modifier.fillMaxSize().background(Color.Black)) {
+        if (backdropRequest != null) {
+            AsyncImage(
+                model = backdropRequest,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.matchParentSize()
+                    .then(if (blurRadius > 0.dp) Modifier.blur(blurRadius) else Modifier),
+                onState = { state ->
+                    if (state is coil3.compose.AsyncImagePainter.State.Error) {
+                        getNextFallbackUrl(currentUrl)?.let { currentUrl = it }
+                    }
+                },
+            )
         }
-
-        Box(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.52f)),
-        )
+        Box(Modifier.matchParentSize().background(scrim))
     }
 }
 
-@Composable
-private fun BackdropBlurApi30(
-    model: String?,
-    blurAmount: Int,
-    modifier: Modifier = Modifier,
-    onError: ((String) -> Unit)? = null,
-) {
-    val context = LocalContext.current
-    val imageLoader = context.imageLoader
-
-    val blurredBitmap by produceState<Bitmap?>(null, model, blurAmount) {
-        if (model == null) return@produceState
-        value =
-            withContext(Dispatchers.IO) {
-                try {
-                    val request =
-                        ImageRequest
-                            .Builder(context)
-                            .data(model)
-                            .memoryCacheKey(model)
-                            .diskCacheKey(model)
-                            .diskCachePolicy(CachePolicy.ENABLED)
-                            .networkCachePolicy(CachePolicy.ENABLED)
-                            .allowHardware(false)
-                            .size(500)
-                            .build()
-                    val result = imageLoader.execute(request)
-                    when (result) {
-                        is SuccessResult -> {
-                            val bitmap = result.image.toBitmap().copy(Bitmap.Config.ARGB_8888, true)
-                            val radius = (blurAmount * 16 / 100f).coerceIn(1f, 16f)
-                            ImageBlurUtils.blur(bitmap, radius)
-                        }
-
-                        else -> {
-                            if (onError != null) {
-                                withContext(Dispatchers.Main) {
-                                    onError(model)
-                                }
-                            }
-                            null
-                        }
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Exception) {
-                    if (onError != null) {
-                        withContext(Dispatchers.Main) {
-                            onError(model)
-                        }
-                    }
-                    null
-                }
-            }
-    }
-
-    val loadedBitmap = blurredBitmap
-    if (loadedBitmap != null) {
-        Image(
-            painter = BitmapPainter(loadedBitmap.asImageBitmap()),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = modifier,
-        )
-    } else {
-        AsyncImage(
-            model = rememberOfflineArtworkImageRequest(model),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = modifier,
-            onState = { state ->
-                if (state is coil3.compose.AsyncImagePainter.State.Error && model != null) {
-                    onError?.invoke(model)
-                }
-            },
-        )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun LittlePlayerContent(
     mediaMetadata: MediaMetadata,

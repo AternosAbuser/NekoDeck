@@ -43,8 +43,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
@@ -117,7 +115,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -193,6 +190,8 @@ import dev.chrisbanes.haze.HazeState
 import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -1042,8 +1041,11 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                     }
-                    val allLocalItems by homeViewModel.allLocalItems.collectAsState()
-                    val allYtItems by homeViewModel.allYtItems.collectAsState()
+                    val hasShuffleItems by remember(homeViewModel) {
+                        combine(homeViewModel.allLocalItems, homeViewModel.allYtItems) { local, remote ->
+                            local.isNotEmpty() || remote.isNotEmpty()
+                        }.distinctUntilChanged()
+                    }.collectAsStateWithLifecycle(initialValue = false)
                     val networkBannerState by networkBannerViewModel.bannerState.collectAsStateWithLifecycle()
                     val latestUnreadNewsTimestamp by newsViewModel.latestUnreadNewsTimestamp.collectAsStateWithLifecycle()
                     val hasUnreadNews = latestUnreadNewsTimestamp != null
@@ -1152,9 +1154,7 @@ class MainActivity : ComponentActivity() {
                                 !active
                         }
 
-                    val shouldShowHomeShuffleButton =
-                        currentRoute == Screens.Home.route &&
-                            (allLocalItems.isNotEmpty() || allYtItems.isNotEmpty())
+                    val shouldShowHomeShuffleButton = currentRoute == Screens.Home.route && hasShuffleItems
 
                     fun getBottomNavPadding(): Dp =
                         if (shouldShowNavigationBar && !useRail) {
@@ -2398,6 +2398,8 @@ class MainActivity : ComponentActivity() {
                                                     hazeState = menuHazeState,
                                                     onExpandedChange = { homeOverflowMenuExpanded = it },
                                                     onShuffleClick = {
+                                                        val allLocalItems = homeViewModel.allLocalItems.value
+                                                        val allYtItems = homeViewModel.allYtItems.value
                                                         val useLocalSource =
                                                             when {
                                                                 allLocalItems.isNotEmpty() && allYtItems.isNotEmpty() -> {
