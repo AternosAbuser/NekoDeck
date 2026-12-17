@@ -13,6 +13,9 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.Spring
@@ -23,8 +26,10 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
@@ -2267,6 +2272,8 @@ fun V8PlayerContent(
     val titleActions = rememberPlayerTitleActions(mediaMetadata, navController, state)
     val onTitleClick = titleActions.onTitleClick
     val onArtistClick = titleActions.onArtistClick
+    val activeSteer by playerConnection.activeSteer.collectAsState()
+    var showSteerSheet by remember { mutableStateOf(false) }
     val glassCardShape = MaterialTheme.shapes.extraLarge
     val glassCardModifier =
         modifier
@@ -2300,6 +2307,9 @@ fun V8PlayerContent(
             secondaryForeground = secondaryForeground,
             onMenuClick = onMenuClick,
             onToggleLike = playerConnection::toggleLike,
+            activeSteer = activeSteer,
+            onSteerClick = { showSteerSheet = true },
+            onClearSteer = playerConnection::clearSteer,
             onTitleClick = onTitleClick,
             onArtistClick = onArtistClick,
             onPreviousClick = playerConnection::seekToPrevious,
@@ -2345,6 +2355,9 @@ fun V8PlayerContent(
             secondaryForeground = secondaryForeground,
             onMenuClick = onMenuClick,
             onToggleLike = playerConnection::toggleLike,
+            activeSteer = activeSteer,
+            onSteerClick = { showSteerSheet = true },
+            onClearSteer = playerConnection::clearSteer,
             onTitleClick = onTitleClick,
             onArtistClick = onArtistClick,
             onPreviousClick = playerConnection::seekToPrevious,
@@ -2364,6 +2377,19 @@ fun V8PlayerContent(
             coverBoundsModifier = coverBoundsModifier,
             hideCover = hideCover,
             isSheetExpanded = { state.isExpanded },
+        )
+    }
+
+    if (showSteerSheet) {
+        SteerSheet(
+            activeSteer = activeSteer,
+            currentSongTitle = mediaMetadata.title,
+            currentArtistNames = mediaMetadata.artists.joinToString(", ") { it.name },
+            currentArtistIds = mediaMetadata.artists.mapNotNull { it.id },
+            learnedArtistLanguages = playerConnection.learnedArtistLanguages(),
+            onApplySteer = playerConnection::applySteer,
+            onClearSteer = playerConnection::clearSteer,
+            onDismiss = { showSteerSheet = false },
         )
     }
 }
@@ -2393,6 +2419,9 @@ private fun V8PortraitContent(
     secondaryForeground: Color,
     onMenuClick: () -> Unit,
     onToggleLike: () -> Unit,
+    activeSteer: com.noescape.nekodeck.ml.SteerProfile? = null,
+    onSteerClick: (() -> Unit)? = null,
+    onClearSteer: () -> Unit = {},
     onPreviousClick: () -> Unit,
     onNextClick: () -> Unit,
     onPlayPauseClick: () -> Unit,
@@ -2457,6 +2486,9 @@ private fun V8PortraitContent(
                 foreground = foreground,
                 onMenuClick = onMenuClick,
                 onToggleLike = onToggleLike,
+                activeSteer = activeSteer,
+                onSteerClick = onSteerClick,
+                onClearSteer = onClearSteer,
                 onTitleClick = onTitleClick,
                 onArtistClick = onArtistClick,
             )
@@ -2529,6 +2561,9 @@ private fun V8LandscapeContent(
     secondaryForeground: Color,
     onMenuClick: () -> Unit,
     onToggleLike: () -> Unit,
+    activeSteer: com.noescape.nekodeck.ml.SteerProfile? = null,
+    onSteerClick: (() -> Unit)? = null,
+    onClearSteer: () -> Unit = {},
     onPreviousClick: () -> Unit,
     onNextClick: () -> Unit,
     onPlayPauseClick: () -> Unit,
@@ -2604,6 +2639,9 @@ private fun V8LandscapeContent(
                     foreground = foreground,
                     onMenuClick = onMenuClick,
                     onToggleLike = onToggleLike,
+                    activeSteer = activeSteer,
+                    onSteerClick = onSteerClick,
+                    onClearSteer = onClearSteer,
                     onTitleClick = onTitleClick,
                     onArtistClick = onArtistClick,
                 )
@@ -2759,7 +2797,11 @@ private fun V8MetadataActions(
     onToggleLike: () -> Unit,
     onTitleClick: () -> Unit,
     onArtistClick: (artistId: String) -> Unit,
+    activeSteer: com.noescape.nekodeck.ml.SteerProfile? = null,
+    onSteerClick: (() -> Unit)? = null,
+    onClearSteer: () -> Unit = {},
 ) {
+    val animationsDisabled = LocalAnimationsDisabled.current
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -2796,12 +2838,74 @@ private fun V8MetadataActions(
                 color = foreground.copy(alpha = 0.72f),
                 modifier = Modifier.fillMaxWidth().fadingMarquee(initialDelayMillis = 6500),
             )
+            AnimatedVisibility(
+                visible = activeSteer != null,
+                enter = if (animationsDisabled) EnterTransition.None else expandVertically(colorOsOpenSpring()) + fadeIn(tween(180)),
+                exit = if (animationsDisabled) ExitTransition.None else shrinkVertically(colorOsOpenSpring()) + fadeOut(tween(150)),
+            ) {
+                activeSteer?.let { steer ->
+                    val pillShape = remember { NekoDeckContinuousShape(percent = 50) }
+                    Row(
+                        modifier =
+                            Modifier
+                                .padding(top = SonoraSpacing.ExtraSmall)
+                                .clip(pillShape)
+                                .background(foreground.copy(alpha = 0.12f))
+                                .padding(start = SonoraSpacing.Small, end = SonoraSpacing.ExtraSmall),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.ExtraSmall),
+                    ) {
+                        Text(
+                            text = "Steer: ${steer.label}",
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Medium,
+                            ),
+                            color = foreground.copy(alpha = 0.88f),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onClearSteer),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.close),
+                                contentDescription = "Clear steer",
+                                tint = foreground.copy(alpha = 0.8f),
+                                modifier = Modifier.size(14.dp),
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         Row(
-            horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.Medium),
+            horizontalArrangement = Arrangement.spacedBy(SonoraSpacing.Small),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            if (onSteerClick != null) {
+                val steerActive = activeSteer != null
+                V8ActionButton(
+                    iconRes = R.drawable.discover_tune,
+                    contentDescription = "Steer queue",
+                    foreground = if (steerActive) MaterialTheme.colorScheme.primary else foreground,
+                    containerColor =
+                        if (steerActive) {
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.18f)
+                        } else {
+                            foreground.copy(alpha = 0.06f)
+                        },
+                    iconSize = 22.dp,
+                    onClick = onSteerClick,
+                )
+            }
             V8ActionButton(
                 iconRes = R.drawable.more_vert,
                 contentDescription = stringResource(R.string.more_options),
