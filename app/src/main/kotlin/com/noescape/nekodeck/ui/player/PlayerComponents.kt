@@ -2421,7 +2421,7 @@ private fun V8PortraitContent(
 
             BoxWithConstraints(
                 modifier = Modifier.fillMaxWidth().weight(1f),
-                contentAlignment = Alignment.BottomCenter,
+                contentAlignment = Alignment.Center,
             ) {
                 V8Artwork(
                     artworkUrl = artworkUrl,

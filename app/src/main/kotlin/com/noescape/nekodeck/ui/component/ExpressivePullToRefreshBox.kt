@@ -39,16 +39,18 @@ fun ExpressivePullToRefreshBox(
         modifier = modifier,
         state = state,
         indicator = {
-            PullToRefreshDefaults.LoadingIndicator(
-                isRefreshing = isRefreshing,
-                state = state,
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier =
-                    Modifier
-                        .align(Alignment.TopCenter)
-                        .offset(y = indicatorOffset),
-            )
+            if (isRefreshing || state.distanceFraction > 0f) {
+                PullToRefreshDefaults.LoadingIndicator(
+                    isRefreshing = isRefreshing,
+                    state = state,
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier =
+                        Modifier
+                            .align(Alignment.TopCenter)
+                            .offset(y = indicatorOffset),
+                )
+            }
         },
         content = content,
     )

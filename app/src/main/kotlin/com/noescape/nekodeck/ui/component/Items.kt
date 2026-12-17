@@ -1838,7 +1838,7 @@ fun ItemThumbnail(
                             if (albumIndex != null) {
                                 Color.Transparent
                             } else {
-                                Color.Black.copy(alpha = ActiveBoxAlpha)
+                                Color.Black.copy(alpha = 0.45f)
                             },
                         shape = shape,
                     ),

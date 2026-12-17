@@ -1864,46 +1864,34 @@ class MainActivity : ComponentActivity() {
                                                             )
                                                         },
                                             ) {
-                                                // Gradient shadow background. It lives inside the
-                                                // translating Box (which moves by the full heightOffset,
-                                                // so the TopAppBar fully hides), but a counter-offset
-                                                // clamps the gradient's net translation to [-appBarHeight, 0]
-                                                // so it parks with its top band over the status bar instead
-                                                // of sliding fully off â€” a legibility scrim once the header
-                                                // is hidden.
                                                 if (shouldShowBlurBackground) {
                                                     val appBarHeightPx = with(LocalDensity.current) { AppBarHeight.toPx() }
                                                     val isTopBarScrolled =
                                                         currentScrollBehavior.state.heightOffset < -1f ||
                                                             currentScrollBehavior.state.contentOffset < -1f
-                                                    val blurBgAlpha by
+                                                    val scrimAlpha by
                                                         animateFloatAsState(
                                                             targetValue = if (isTopBarScrolled) 1f else 0f,
-                                                            label = "topBarBgAlpha",
+                                                            animationSpec = if (disableAnimations) snap() else spring(),
+                                                            label = "topBarScrimAlpha",
                                                         )
                                                     Box(
                                                         modifier =
                                                             Modifier
+                                                                .matchParentSize()
                                                                 .offset {
                                                                     val raw = currentScrollBehavior.state.heightOffset
                                                                     val clamped = raw.coerceAtLeast(-appBarHeightPx)
                                                                     IntOffset(x = 0, y = (clamped - raw).roundToInt())
-                                                                }.graphicsLayer { alpha = blurBgAlpha }
-                                                                .fillMaxWidth()
-                                                                .height(
-                                                                    AppBarHeight +
-                                                                        with(LocalDensity.current) {
-                                                                            WindowInsets.systemBars.getTop(LocalDensity.current).toDp()
-                                                                        },
-                                                                ).background(
+                                                                }.graphicsLayer { alpha = scrimAlpha }
+                                                                .background(
                                                                     Brush.verticalGradient(
-                                                                        colors =
-                                                                            listOf(
-                                                                                surfaceColor.copy(alpha = 0.95f),
-                                                                                surfaceColor.copy(alpha = 0.85f),
-                                                                                surfaceColor.copy(alpha = 0.6f),
-                                                                                Color.Transparent,
-                                                                            ),
+                                                                        0f to surfaceColor.copy(alpha = 0.95f),
+                                                                        0.25f to surfaceColor.copy(alpha = 0.82f),
+                                                                        0.5f to surfaceColor.copy(alpha = 0.48f),
+                                                                        0.75f to surfaceColor.copy(alpha = 0.15f),
+                                                                        0.9f to surfaceColor.copy(alpha = 0.025f),
+                                                                        1f to surfaceColor.copy(alpha = 0f),
                                                                     ),
                                                                 ),
                                                     )

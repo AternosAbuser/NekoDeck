@@ -8,6 +8,8 @@
 package com.noescape.nekodeck.ui.component
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -113,11 +115,11 @@ fun PlayingIndicatorBox(
     playWhenReady: Boolean,
     color: Color = LocalContentColor.current,
 ) {
+    val animationsDisabled = LocalAnimationsDisabled.current
     AnimatedVisibility(
         visible = isActive,
-        enter = fadeIn(tween(500)),
-        exit = fadeOut(tween(500)),
-        modifier = modifier,
+        enter = if (animationsDisabled) EnterTransition.None else fadeIn(tween(500)),
+        exit = if (animationsDisabled) ExitTransition.None else fadeOut(tween(500)),
     ) {
         Box(
             contentAlignment = Alignment.Center,

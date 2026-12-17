@@ -10,6 +10,8 @@
 package com.noescape.nekodeck.ui.player
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
@@ -301,16 +303,24 @@ fun RowScope.MiniPlayerInfo(
     mediaMetadata: MediaMetadata,
     colors: MiniPlayerContentColors,
 ) {
+    val animationsDisabled = LocalAnimationsDisabled.current
     Column(
         modifier =
             Modifier
                 .weight(1f)
-                .padding(horizontal = 10.dp),
+                .padding(start = 4.dp),
         verticalArrangement = Arrangement.Center,
     ) {
         AnimatedContent(
             targetState = mediaMetadata.title,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            modifier = Modifier.fillMaxWidth(),
+            transitionSpec = {
+                if (animationsDisabled) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else {
+                    fadeIn() togetherWith fadeOut()
+                }
+            },
             label = "title",
         ) { title ->
             Text(
@@ -325,7 +335,14 @@ fun RowScope.MiniPlayerInfo(
 
         AnimatedContent(
             targetState = mediaMetadata.artists,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
+            modifier = Modifier.fillMaxWidth(),
+            transitionSpec = {
+                if (animationsDisabled) {
+                    EnterTransition.None togetherWith ExitTransition.None
+                } else {
+                    fadeIn() togetherWith fadeOut()
+                }
+            },
             label = "artist",
         ) { artists ->
             Text(
@@ -612,6 +629,8 @@ fun NewMiniPlayerContent(
                     )
                 }
             }
+
+            Spacer(Modifier.width(12.dp))
 
             MiniPlayerTransportControls(
                 isPlaying = isPlaying,
