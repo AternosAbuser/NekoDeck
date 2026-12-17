@@ -81,9 +81,12 @@ class NextStreamPreloader
             jobToStart.start()
         }
 
-        fun cancel() {
+        fun cancel() = retainOnly(null)
+
+        fun retainOnly(mediaId: String?) {
             val jobToCancel =
                 synchronized(lock) {
+                    if (mediaId != null && target?.request?.mediaId == mediaId) return
                     target = null
                     job.also { job = null }
                 }

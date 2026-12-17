@@ -126,6 +126,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import com.noescape.nekodeck.MainActivity
 import com.noescape.nekodeck.R
 import com.noescape.nekodeck.BuildConfig
@@ -7212,10 +7213,71 @@ class MusicService :
         widgetUpdater.updateProgressTracking()
     }
 
+    internal suspend fun preloadSearchSong(song: MediaMetadata) {
+        val configuration = playbackPreloadConfiguration ?: return
+        if (!configuration.enabled ||
+            !playerInitialized.value ||
+            connectivityManager.isActiveNetworkMetered ||
+            isLowDataModeActive() ||
+            player.playbackState == Player.STATE_BUFFERING ||
+            player.currentMediaItem?.mediaId == song.id
+        ) return
+
+        val item = song.toMediaItem()
+        if (listOf(item).filterPlaybackContent(
+                hideExplicit = dataStore.get(HideExplicitKey, false),
+                hideVideo = dataStore.get(HideVideoKey, false),
+            ).isEmpty()
+        ) return
+
+        // Check again after the filters, which can suspend for a database read.
+        if (playbackPreloadConfiguration != configuration ||
+            connectivityManager.isActiveNetworkMetered ||
+            player.playbackState == Player.STATE_BUFFERING ||
+            player.currentMediaItem?.mediaId == song.id
+        ) return
+
+        val request =
+            AudioStreamRequest(
+                mediaId = song.id,
+                quality = configuration.quality,
+                networkMetered = false,
+                purpose = StreamPurpose.PLAYBACK,
+                authState = YouTube.currentPlaybackAuthState(),
+                allowModules = false,
+            )
+        if (resolveAudioStream.peek(request) != null ||
+            playerCache.isFullyCached(song.id) ||
+            downloadCache.isFullyCached(song.id)
+        ) return
+
+        try {
+            withTimeoutOrNull(5_000L) { resolveAudioStream.preload(request) }
+        } catch (cancellation: CancellationException) {
+            throw cancellation
+        } catch (_: Exception) {
+            // The regular playback resolver handles failures if the user taps this song.
+        }
+    }
+
     private fun updateNextStreamPreload() {
         val configuration = playbackPreloadConfiguration
-        if (configuration == null || !configuration.enabled || player.playbackState != Player.STATE_READY) {
+        if (configuration == null || !configuration.enabled) {
             nextStreamPreloader.cancel()
+            return
+        }
+
+        val currentMediaId =
+            player.currentMediaItem
+                ?.let { it.localConfiguration?.customCacheKey ?: it.mediaId }
+                ?.trim()
+                ?.takeIf(String::isNotEmpty)
+        if (player.playbackState != Player.STATE_READY) {
+            // The track that just became current can join its in-flight preload.
+            val bufferingMediaId = currentMediaId.takeIf {
+                player.playbackState == Player.STATE_BUFFERING && player.playWhenReady
+            }
+            nextStreamPreloader.retainOnly(bufferingMediaId)
             return
         }
 
@@ -7233,11 +7295,6 @@ class MusicService :
             (nextMediaItem.localConfiguration?.customCacheKey ?: nextMediaItem.mediaId)
                 .trim()
                 .takeIf(String::isNotEmpty)
-        val currentMediaId =
-            player.currentMediaItem
-                ?.let { mediaItem -> mediaItem.localConfiguration?.customCacheKey ?: mediaItem.mediaId }
-                ?.trim()
-                ?.takeIf(String::isNotEmpty)
         val nextUri = nextMediaItem.localConfiguration?.uri
         if (nextMediaId == null ||
             nextMediaId == currentMediaId ||

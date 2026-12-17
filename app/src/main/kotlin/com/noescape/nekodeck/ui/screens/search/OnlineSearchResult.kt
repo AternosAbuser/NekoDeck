@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.noescape.nekodeck.LocalPlayerAwareWindowInsets
 import com.noescape.nekodeck.LocalPlayerConnection
@@ -160,6 +161,23 @@ fun OnlineSearchResult(
                 FILTER_COMMUNITY_PLAYLIST,
                 FILTER_FEATURED_PLAYLIST,
             ).all { viewModel.viewStateMap.containsKey(it.value) }
+
+    val firstSongResult =
+        if (searchFilter == null) {
+            allModeSections.asSequence()
+                .flatMap { viewModel.sortedItems(it.items, searchSort).asSequence() }
+                .filterIsInstance<SongItem>()
+                .firstOrNull()
+        } else {
+            viewModel.sortedItems(itemsPage?.items.orEmpty().distinctBy { it.id }, searchSort)
+                .filterIsInstance<SongItem>()
+                .firstOrNull()
+        }
+    LaunchedEffect(playerConnection, firstSongResult?.id) {
+        val song = firstSongResult ?: return@LaunchedEffect
+        delay(300L)
+        playerConnection.service.preloadSearchSong(song.toMediaMetadata())
+    }
 
     LaunchedEffect(lazyListState) {
         snapshotFlow {
