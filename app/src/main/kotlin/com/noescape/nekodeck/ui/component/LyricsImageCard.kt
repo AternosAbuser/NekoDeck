@@ -366,13 +366,9 @@ fun LyricsImageCard(
                             contentAlignment = Alignment.Center,
                         ) {
                             Image(
-                                painter = painterResource(id = R.drawable.small_icon),
+                                painter = painterResource(id = R.drawable.ic_neko_mascot),
                                 contentDescription = null,
-                                modifier = Modifier.size(15.dp),
-                                colorFilter =
-                                    ColorFilter.tint(
-                                        if (glassStyle.isDark) Color.Black.copy(alpha = 0.85f) else Color.White.copy(alpha = 0.9f),
-                                    ),
+                                modifier = Modifier.size(16.dp),
                             )
                         }
 

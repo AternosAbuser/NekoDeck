@@ -19,6 +19,7 @@ import android.view.View
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -681,7 +682,13 @@ fun AppearanceSettings(navController: NavController) {
                         PreferenceEntry(
                             title = { Text(stringResource(R.string.app_icon)) },
                             description = stringResource(R.string.app_icon_description),
-                            icon = { Icon(painterResource(R.drawable.app_icon_small), null) },
+                            icon = {
+                                Image(
+                                    painter = painterResource(R.drawable.ic_neko_mascot),
+                                    contentDescription = null,
+                                    modifier = Modifier.size(24.dp),
+                                )
+                            },
                             onClick = { navController.navigate("settings/appearance/icon") },
                         )
                     }

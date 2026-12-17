@@ -693,19 +693,7 @@ object ComposeToImage {
         val baseSize = minOf(canvasWidth, canvasHeight).toFloat()
         val logoSize = (baseSize * 0.045f).toInt()
 
-        val rawLogo = context.getDrawable(R.drawable.small_icon)?.toBitmap(logoSize, logoSize)
-        val logo =
-            rawLogo?.let { source ->
-                val colored = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
-                val canvasLogo = Canvas(colored)
-                val paint =
-                    Paint().apply {
-                        colorFilter = PorterDuffColorFilter(logoTint, PorterDuff.Mode.SRC_IN)
-                        isAntiAlias = true
-                    }
-                canvasLogo.drawBitmap(source, 0f, 0f, paint)
-                colored
-            }
+        val logo = context.getDrawable(R.drawable.ic_neko_mascot)?.toBitmap(logoSize, logoSize)
 
         val appName = context.getString(R.string.app_name)
         val appNamePaint =

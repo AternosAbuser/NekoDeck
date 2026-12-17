@@ -1235,7 +1235,7 @@ private fun ArchiveTuneBrand(
         horizontalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Image(
-            painter = painterResource(R.drawable.app_icon_small),
+            painter = painterResource(R.drawable.ic_neko_mascot),
             contentDescription = null,
             modifier = Modifier.size(20.dp),
         )
