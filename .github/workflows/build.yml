@@ -103,7 +103,10 @@ jobs:
           python-version: '3.15'
 
       - name: Generate translation contributor credits
-        run: python scripts/generate_translation_contributors.py
+        run: |
+          if [ -f scripts/generate_translation_contributors.py ]; then
+            python scripts/generate_translation_contributors.py
+          fi
 
       - name: Set up JDK 27
         uses: actions/setup-java@v6
@@ -233,6 +236,7 @@ jobs:
           exit 1
 
       - name: Sign APK
+        if: ${{ secrets.KEYSTORE != '' }}
         uses: ilharp/sign-android-release@v2.0.0
         with:
           releaseDir: ${{ steps.release_dir.outputs.release_dir }}/
@@ -242,7 +246,7 @@ jobs:
           keyPassword: ${{ secrets.KEY_PASSWORD }}
           buildToolsVersion: 35.0.0
       
-      - name: Move signed APK
+      - name: Prepare output APK
         shell: bash
         run: |
           set -euo pipefail
@@ -252,13 +256,64 @@ jobs:
             find "$RELEASE_DIR" -maxdepth 1 -type f \
               \( -name "*-signed.apk" -o -name "*-unsigned-signed.apk" \) | sort
           )
-          if [ "${#SIGNED_APKS[@]}" -ne 1 ]; then
-            printf 'Expected one signed APK in %s, found %s\n' "$RELEASE_DIR" "${#SIGNED_APKS[@]}" >&2
-            exit 1
+          if [ "${#SIGNED_APKS[@]}" -eq 1 ]; then
+            mv "${SIGNED_APKS[0]}" "$RELEASE_DIR/out/${{ steps.variant.outputs.apk_name }}"
+          else
+            mapfile -t BUILT_APKS < <(
+              find "$RELEASE_DIR" -maxdepth 1 -type f -name "*.apk" | sort
+            )
+            if [ "${#BUILT_APKS[@]}" -lt 1 ]; then
+              printf 'Expected at least one APK in %s\n' "$RELEASE_DIR" >&2
+              exit 1
+            fi
+            cp "${BUILT_APKS[0]}" "$RELEASE_DIR/out/${{ steps.variant.outputs.apk_name }}"
           fi
-          mv "${SIGNED_APKS[0]}" "$RELEASE_DIR/out/${{ steps.variant.outputs.apk_name }}"
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.variant.outputs.apk_name }}
+          path: ${{ steps.release_dir.outputs.release_dir }}/out/${{ steps.variant.outputs.apk_name }}
+          if-no-files-found: error
+
+      - name: Send APK to Telegram
+        if: ${{ secrets.TELEGRAM_BOT_TOKEN != '' && secrets.TELEGRAM_CHAT_ID != '' }}
+        env:
+          BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          TOPIC_ID: ${{ secrets.TELEGRAM_TOPIC_ID }}
+          APK_PATH: ${{ steps.release_dir.outputs.release_dir }}/out/${{ steps.variant.outputs.apk_name }}
+          APK_NAME: ${{ steps.variant.outputs.apk_name }}
+          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python - << 'PY'
+          import os, requests
+          bot = os.environ['BOT_TOKEN']
+          chat = os.environ['CHAT_ID']
+          topic = os.environ.get('TOPIC_ID')
+          apk_path = os.environ['APK_PATH']
+          apk_name = os.environ['APK_NAME']
+          run_url = os.environ['RUN_URL']
+          size_mb = os.path.getsize(apk_path) / (1024 * 1024)
+          caption = f"NekoDeck Release APK: {apk_name} ({size_mb:.1f} MB)\n{run_url}"
+          if size_mb <= 49.0:
+              data = {'chat_id': chat, 'caption': caption}
+              if topic:
+                  data['message_thread_id'] = topic
+              with open(apk_path, 'rb') as f:
+                  r = requests.post(f"https://api.telegram.org/bot{bot}/sendDocument", data=data, files={'document': (apk_name, f)})
+              print("sendDocument:", r.status_code, r.text[:200])
+          else:
+              data = {'chat_id': chat, 'text': f"Built {apk_name} ({size_mb:.1f} MB — exceeds 50 MB Bot API limit). Download from GitHub Actions:\n{run_url}"}
+              if topic:
+                  data['message_thread_id'] = topic
+              r = requests.post(f"https://api.telegram.org/bot{bot}/sendMessage", json=data)
+              print("sendMessage:", r.status_code, r.text[:200])
+          PY
+        continue-on-error: true
   
       - name: Publish Signed Release APK to Private R2
+        if: ${{ secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' }}
         shell: bash
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -272,6 +327,7 @@ jobs:
 
   finalizeEarlyAccess:
     name: Finalize Build and Enforce R2 Retention
+    if: ${{ secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' }}
     runs-on: ubuntu-latest
     needs: build
     steps:
@@ -287,7 +343,7 @@ jobs:
 
   notifyDiscord:
     name: Announce complete Early Access build
-    if: github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]'
+    if: ${{ secrets.DISCORD_BOT_TOKEN != '' && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]' }}
     runs-on: ubuntu-latest
     needs: finalizeEarlyAccess
     steps:
