@@ -1,14 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp"
     android:height="24dp"
-    android:viewportWidth="108"
-    android:viewportHeight="108">
-    <path
-        android:fillColor="#00000000"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="8"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round"
-        android:pathData="M69,34 C62,24 38,25 36,41 C34,58 73,48 72,66 C71,82 44,85 36,72 M24,45 L24,63 M84,45 L84,63" />
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <group
+        android:translateX="1.12"
+        android:translateY="1.76"
+        android:scaleX="0.085"
+        android:scaleY="0.085">
+        <path
+            android:fillColor="#FFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M30 82h12V43c0-5 6-8 10-5l44 33h64l44-33c4-3 10 0 10 5v39h12c8 0 14 6 14 14v95c0 8-6 14-14 14H30c-8 0-14-6-14-14V96c0-8 6-14 14-14Zm31-13 26 19H61Zm134 0v19h-26ZM42 102h172c4 0 7 3 7 7v53H35v-53c0-4 3-7 7-7Zm35 14h102a17 17 0 0 1 0 34H77a17 17 0 0 1 0-34Zm26 12h50v10h-50Zm-30-5h8v6h6v8h-6v6h-8v-6h-6v-8h6Zm102 0h8v6h6v8h-6v6h-8v-6h-6v-8h6Zm-88 48h82l13 24H74Zm4 8h74l4 8H87Zm-52-2h12v6H39Zm166 0h12v6h-12Z" />
+    </group>
 </vector>
