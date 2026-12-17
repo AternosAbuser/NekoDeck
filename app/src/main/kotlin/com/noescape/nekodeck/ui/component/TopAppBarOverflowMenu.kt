@@ -58,6 +58,9 @@ fun TopAppBarOverflowMenu(
     hasUpdateAvailable: Boolean,
     onDismissRequest: () -> Unit,
     onSelect: (MainMenuDestination) -> Unit,
+    onMusicRecognitionClick: (() -> Unit)? = null,
+    onMusicTogetherClick: (() -> Unit)? = null,
+    onShuffleClick: (() -> Unit)? = null,
 ) {
     val contentColor = if (pureBlack) Color.White else MaterialTheme.colorScheme.onSurface
     BlurredOverflowMenu(
@@ -104,6 +107,42 @@ fun TopAppBarOverflowMenu(
             badgeDescription = if (hasUpdateAvailable) stringResource(R.string.new_update_available) else null,
             onClick = remember(onSelect) { { onSelect(MainMenuDestination.Settings) } },
         )
+        if (onMusicRecognitionClick != null) {
+            OverflowMenuDivider()
+            OverflowAction(
+                label = stringResource(R.string.music_recognition),
+                iconRes = R.drawable.mic,
+                contentColor = contentColor,
+                onClick = {
+                    onDismissRequest()
+                    onMusicRecognitionClick()
+                },
+            )
+        }
+        if (onMusicTogetherClick != null) {
+            OverflowMenuDivider()
+            OverflowAction(
+                label = stringResource(R.string.music_together),
+                iconRes = R.drawable.multi_user,
+                contentColor = contentColor,
+                onClick = {
+                    onDismissRequest()
+                    onMusicTogetherClick()
+                },
+            )
+        }
+        if (onShuffleClick != null) {
+            OverflowMenuDivider()
+            OverflowAction(
+                label = stringResource(R.string.shuffle),
+                iconRes = R.drawable.shuffle,
+                contentColor = contentColor,
+                onClick = {
+                    onDismissRequest()
+                    onShuffleClick()
+                },
+            )
+        }
     }
 }
 

@@ -6,6 +6,7 @@
 
 package com.noescape.nekodeck.ui.screens
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -29,7 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -44,6 +45,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -84,7 +86,6 @@ import com.noescape.nekodeck.ui.component.NekoDeckContinuousShape
 import com.noescape.nekodeck.ui.component.nekodeckGlassRim
 import com.noescape.nekodeck.ui.component.nekodeckOpticalGlass
 import com.noescape.nekodeck.ui.theme.withTabularNumbers
-import com.noescape.nekodeck.ui.utils.appBarScrollBehavior
 import com.noescape.nekodeck.ui.utils.backToMain
 import com.noescape.nekodeck.viewmodels.NekoTasteViewModel
 import kotlin.math.roundToInt
@@ -101,9 +102,17 @@ fun NekoTasteScreen(
 ) {
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
     val playerConnection = LocalPlayerConnection.current
-    val scrollBehavior = appBarScrollBehavior()
+    val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val listState = rememberLazyListState()
+    val isScrolled by remember {
+        derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0 }
+    }
     val colors = MaterialTheme.colorScheme
     val isDark = colors.surface.luminance() < 0.5f
+    val topBarContainerColor by animateColorAsState(
+        targetValue = if (isScrolled) colors.surfaceContainer else Color.Transparent,
+        label = "tasteTopBarBg",
+    )
 
     Scaffold(
         modifier =
@@ -152,14 +161,15 @@ fun NekoTasteScreen(
                 },
                 colors =
                     TopAppBarDefaults.largeTopAppBarColors(
-                        containerColor = colors.surface,
-                        scrolledContainerColor = colors.surfaceContainer,
+                        containerColor = topBarContainerColor,
+                        scrolledContainerColor = topBarContainerColor,
                     ),
                 scrollBehavior = scrollBehavior,
             )
         },
     ) { innerPadding ->
         LazyColumn(
+            state = listState,
             modifier =
                 Modifier
                     .fillMaxSize()
@@ -288,25 +298,39 @@ fun NekoTasteScreen(
                     }
                 }
             } else {
-                items(
-                    items = snapshot.recommendations,
-                    key = { it.song.id },
-                ) { rec ->
-                    LearnedRecommendationRow(
-                        rec = rec,
-                        isDark = isDark,
-                        onPlay = {
-                            playerConnection?.playQueue(
-                                ListQueue(
-                                    title = "Learned For You",
-                                    items = snapshot.recommendations.map { it.song.toMediaItem() },
-                                    startIndex = snapshot.recommendations.indexOf(rec).coerceAtLeast(0),
-                                ),
+                item(key = "learned_recs_section") {
+                    Column(
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .nekodeckOpticalGlass(
+                                    shape = TasteCardShape,
+                                    isDark = isDark,
+                                    baseFill = colors.surfaceContainerLow,
+                                    outlineColor = colors.outline,
+                                    alpha = 0.85f,
+                                    rimIntensity = 0.6f,
+                                ).padding(vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        snapshot.recommendations.forEach { rec ->
+                            LearnedRecommendationRow(
+                                rec = rec,
+                                isDark = isDark,
+                                onPlay = {
+                                    playerConnection?.playQueue(
+                                        ListQueue(
+                                            title = "Learned For You",
+                                            items = snapshot.recommendations.map { it.song.toMediaItem() },
+                                            startIndex = snapshot.recommendations.indexOf(rec).coerceAtLeast(0),
+                                        ),
+                                    )
+                                },
+                                onBoost = { viewModel.recordFeedback(rec.song.id, positive = true) },
+                                onDismiss = { viewModel.recordFeedback(rec.song.id, positive = false) },
                             )
-                        },
-                        onBoost = { viewModel.recordFeedback(rec.song.id, positive = true) },
-                        onDismiss = { viewModel.recordFeedback(rec.song.id, positive = false) },
-                    )
+                        }
+                    }
                 }
             }
         }
@@ -820,15 +844,8 @@ private fun LearnedRecommendationRow(
             Modifier
                 .fillMaxWidth()
                 .clip(TasteItemShape)
-                .nekodeckOpticalGlass(
-                    shape = TasteItemShape,
-                    isDark = isDark,
-                    baseFill = colors.surfaceContainerLow,
-                    outlineColor = colors.outline,
-                    alpha = 0.85f,
-                    rimIntensity = if (rec.isBoosted) 0.9f else 0.45f,
-                ).clickable(onClick = onPlay)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .clickable(onClick = onPlay)
+                .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
