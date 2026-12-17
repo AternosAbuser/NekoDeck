@@ -142,6 +142,7 @@ class NekoTasteEngine @Inject constructor(
     private val userCentroid = FloatArray(EMBEDDING_DIM)
     private val artistTransitions = HashMap<String, HashMap<String, Float>>()
     private val artistPlayCounts = HashMap<String, Int>()
+    private val artistLanguages = HashMap<String, String>()
     private val skipCounts = HashMap<String, Int>()
 
     private val boostedIds = LinkedHashSet<String>()
@@ -239,11 +240,13 @@ class NekoTasteEngine @Inject constructor(
         artistEmbeddings.clear()
         artistTransitions.clear()
         artistPlayCounts.clear()
+        artistLanguages.clear()
         skipCounts.clear()
         initDeterministicWeights()
 
         val windowCounts = FloatArray(ListeningWindow.entries.size)
         val artistStats = HashMap<String, ArtistStatsAccumulator>()
+        val artistLangCounts = HashMap<String, HashMap<String, Int>>()
         val eraCounts = HashMap<String, Int>()
         var totalCompletion = 0f
         var completionSamples = 0
@@ -261,8 +264,13 @@ class NekoTasteEngine @Inject constructor(
             if (isEarlySkip) {
                 skipCounts[song.id] = (skipCounts[song.id] ?: 0) + 1
             } else {
+                val detectedLang = SteerLanguageDetector.detectScriptLanguage(song.title)
                 ev.song.artists.forEach { a ->
                     artistPlayCounts[a.id] = (artistPlayCounts[a.id] ?: 0) + 1
+                    if (detectedLang != null) {
+                        val counts = artistLangCounts.getOrPut(a.id) { HashMap() }
+                        counts[detectedLang] = (counts[detectedLang] ?: 0) + 1
+                    }
                 }
             }
 
@@ -533,6 +541,13 @@ class NekoTasteEngine @Inject constructor(
             ).coerceIn(if (events.isEmpty()) 12 else 22, 98)
 
         val topEra = eraCounts.maxByOrNull { it.value }?.key
+        artistLangCounts.forEach { (artistId, counts) ->
+            val nonLatin = counts.filterKeys { it != "latin" }.maxByOrNull { it.value }?.key
+            val dominant = nonLatin ?: counts.maxByOrNull { it.value }?.key
+            if (dominant != null) {
+                artistLanguages[artistId] = dominant
+            }
+        }
         val avgCompletion =
             if (completionSamples > 0) ((totalCompletion / completionSamples) * 100f).toInt().coerceIn(0, 100) else 0
 
@@ -556,6 +571,7 @@ class NekoTasteEngine @Inject constructor(
     private fun applyArtistDiversityRerank(
         candidates: List<CandidateScore>,
         limit: Int,
+        repeatPenalty: Float = SteerProfile.DEFAULT_DIVERSITY_PENALTY,
     ): List<LearnedRecommendation> {
         val remaining = candidates.toMutableList()
         val artistCounts = HashMap<String, Int>()
@@ -568,7 +584,7 @@ class NekoTasteEngine @Inject constructor(
                 val c = remaining[i]
                 val primaryArtist = c.song.artists.firstOrNull()?.id
                 val repeatCount = primaryArtist?.let { artistCounts[it] ?: 0 } ?: 0
-                val penalty = repeatCount * 0.085f
+                val penalty = repeatCount * repeatPenalty
                 val adjusted = c.score - penalty
                 if (adjusted > bestAdjusted) {
                     bestAdjusted = adjusted
@@ -736,6 +752,154 @@ class NekoTasteEngine @Inject constructor(
 
             applyArtistDiversityRerank(scored, limit = limit).map { it.song }
         }
+
+    fun learnedArtistLanguages(): Map<String, String> = artistLanguages.toMap()
+
+    suspend fun generateSteeredQueue(
+        steer: SteerProfile,
+        seedSong: Song? = null,
+        lastFmTags: Map<String, Set<String>> = emptyMap(),
+        limit: Int = 18,
+    ): List<Song> =
+        withContext(Dispatchers.Default) {
+            if (steer.isNeutral) {
+                return@withContext generateFlowQueue(TasteFlowMode.CURRENT_VIBE, limit = limit)
+            }
+            if (!_snapshot.value.isReady) {
+                trainAndRefresh(force = false)
+            }
+            val events = runCatching { database.events(limit = 400, offset = 0) }.getOrDefault(emptyList())
+            val quickPicks = runCatching { database.quickPicks().first() }.getOrDefault(emptyList())
+            val forgotten = runCatching { database.forgottenFavorites().first() }.getOrDefault(emptyList())
+            val mostPlayed = runCatching { database.mostPlayedSongs(fromTimeStamp = 0L, limit = 80).first() }.getOrDefault(emptyList())
+            val recentSongs = runCatching { database.recentSongs(limit = 50).first() }.getOrDefault(emptyList())
+            val librarySongs = runCatching { database.allSongs().first().take(60) }.getOrDefault(emptyList())
+
+            val localPool = quickPicks + recentSongs + forgotten + mostPlayed + events.map { it.song } + librarySongs
+            val seedIds =
+                buildList {
+                    seedSong?.id?.let(::add)
+                    recentSongs.take(2).forEach { add(it.id) }
+                    mostPlayed.take(1).forEach { add(it.id) }
+                }.distinct().take(3)
+            val topArtistIds = artistPlayCounts.entries.sortedByDescending { it.value }.map { it.key }.filter { it.startsWith("UC") }.take(2)
+            val discoveredSongs = fetchMultiSourceDiscovery(seedSongIds = seedIds, topArtistIds = topArtistIds)
+            val steerSeeds = fetchSteerSeedSongs(steer)
+
+            val candidates =
+                (steerSeeds + discoveredSongs + localPool)
+                    .distinctBy { it.id }
+                    .filter { it.id !in dismissedIds && it.id != seedSong?.id }
+
+            val anchorArtistIds =
+                (seedSong?.artists ?: recentSongs.firstOrNull()?.artists).orEmpty().map { it.id }
+            val recentIds = events.take(10).map { it.song.id }.toSet()
+            val localIdSet = localPool.mapTo(HashSet()) { it.id }
+            val mostPlayedIds = mostPlayed.take(25).mapTo(HashSet()) { it.id }
+
+            rankCandidatesWithSteer(
+                candidates = candidates,
+                steer = steer,
+                anchorArtistIds = anchorArtistIds,
+                localIdSet = localIdSet,
+                recentIds = recentIds,
+                mostPlayedIds = mostPlayedIds,
+                totalPlays = events.size.coerceAtLeast(1),
+                lastFmTags = lastFmTags,
+                limit = limit,
+            )
+        }
+
+    internal fun rankCandidatesWithSteer(
+        candidates: List<Song>,
+        steer: SteerProfile?,
+        anchorArtistIds: List<String> = emptyList(),
+        localIdSet: Set<String> = emptySet(),
+        recentIds: Set<String> = emptySet(),
+        mostPlayedIds: Set<String> = emptySet(),
+        totalPlays: Int = 1,
+        lastFmTags: Map<String, Set<String>> = emptyMap(),
+        learnedLanguages: Map<String, String> = artistLanguages,
+        limit: Int = 18,
+    ): List<Song> {
+        val currentWindow = ListeningWindow.fromHour(LocalDateTime.now().hour)
+        val featureBuf = FloatArray(EMBEDDING_DIM)
+        val activeSteer = steer?.takeUnless { it.isNeutral }
+        val filtered =
+            if (activeSteer == null || activeSteer.sessionSkippedIds.isEmpty()) {
+                candidates
+            } else {
+                candidates.filterNot { it.id in activeSteer.sessionSkippedIds }
+            }
+
+        val scored =
+            filtered.map { song ->
+                val base = scoreSongHybrid(song, currentWindow, featureBuf)
+                val isNew = song.id !in localIdSet
+                val recentPenalty = if (song.id in recentIds) 0.12f else 0f
+                val boost = if (song.id in boostedIds) 0.12f else 0f
+
+                if (activeSteer == null) {
+                    val modeBias = (if (isNew) 0.08f else 0f) - recentPenalty
+                    CandidateScore(song = song, score = base + modeBias + boost, reason = TasteFlowMode.CURRENT_VIBE.label)
+                } else {
+                    val markovRaw =
+                        anchorArtistIds.maxOfOrNull { anchorId ->
+                            val row = artistTransitions[anchorId] ?: return@maxOfOrNull 0f
+                            val maxRow = row.values.maxOrNull()?.coerceAtLeast(1f) ?: 1f
+                            song.artists.maxOfOrNull { target -> (row[target.id] ?: 0f) / maxRow } ?: 0f
+                        }?.let { it * 0.10f } ?: 0f
+                    val minArtistObs = song.artists.minOfOrNull { artistPlayCounts[it.id] ?: 0 } ?: 0
+                    val ucbRaw = (sqrt((2.0 * ln((totalPlays + 2).toDouble())) / (minArtistObs + 1).toDouble()).toFloat() * 0.045f).coerceAtMost(0.11f)
+                    val baselineScore = base + boost - recentPenalty + markovRaw + ucbRaw
+                    val steerDelta =
+                        NekoTasteSteerScorer.scoreAdjustment(
+                            song = song,
+                            steer = activeSteer,
+                            isNew = isNew,
+                            isMostPlayed = song.id in mostPlayedIds,
+                            markovRaw = markovRaw,
+                            ucbRaw = ucbRaw,
+                            isRecent = song.id in recentIds,
+                            lastFmTags = lastFmTags[song.id].orEmpty(),
+                            learnedLanguages = learnedLanguages,
+                        )
+                    CandidateScore(song = song, score = baselineScore + steerDelta, reason = activeSteer.label)
+                }
+            }
+
+        val penalty = activeSteer?.diversityPenalty ?: SteerProfile.DEFAULT_DIVERSITY_PENALTY
+        return applyArtistDiversityRerank(scored, limit = limit, repeatPenalty = penalty).map { it.song }
+    }
+
+    private suspend fun fetchSteerSeedSongs(steer: SteerProfile): List<Song> {
+        val queries =
+            buildList {
+                steer.searchQueryHint?.takeIf { it.isNotBlank() }?.let(::add)
+                steer.moodSeedQueries.forEach { mood -> add("$mood music") }
+            }.distinct().take(2)
+        if (queries.isEmpty()) return emptyList()
+        val collected = LinkedHashMap<String, Song>()
+        withTimeoutOrNull(4_000L) {
+            withContext(Dispatchers.IO) {
+                coroutineScope {
+                    queries
+                        .map { q ->
+                            async {
+                                runCatching {
+                                    YouTube.search(q, YouTube.SearchFilter.FILTER_SONG).getOrNull()?.items
+                                        ?.filterIsInstance<SongItem>()
+                                        .orEmpty()
+                                }.getOrDefault(emptyList())
+                            }
+                        }.awaitAll()
+                        .flatten()
+                        .forEach { item -> collected.putIfAbsent(item.id, item.toDiscoverySong()) }
+                }
+            }
+        }
+        return collected.values.take(24)
+    }
 
     private suspend fun fetchMultiSourceDiscovery(
         seedSongIds: List<String>,
