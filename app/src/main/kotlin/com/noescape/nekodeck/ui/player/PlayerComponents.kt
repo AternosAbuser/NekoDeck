@@ -4192,38 +4192,36 @@ fun PlayerBackground(
     Box(modifier = Modifier.fillMaxSize()) {
         when (playerBackground) {
             PlayerBackgroundStyle.BLUR -> {
-                AnimatedContent(
-                    targetState = backgroundThumbnailUrl,
-                    transitionSpec = {
-                        fadeIn(tween(1000)) togetherWith fadeOut(tween(1000))
-                    },
-                    label = "",
-                ) { thumbnailUrl ->
-                    if (thumbnailUrl != null) {
-                        Box(modifier = Modifier.fillMaxSize()) {
+                if (backgroundThumbnailUrl != null) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        if (styleAppliesBlur) {
+                            com.noescape.nekodeck.ui.component.CachedBlurredArtwork(
+                                model = backgroundThumbnailUrl.highRes(),
+                                blurIntensity = (effectiveBlurRadius / PlayerBackgroundMaxBlurRadius).coerceIn(0.15f, 1f),
+                                crossfadeMillis = 300,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
                             AsyncImage(
-                                model = thumbnailUrl.highRes(),
+                                model = backgroundThumbnailUrl.highRes(),
                                 contentDescription = "Blurred background",
                                 contentScale = ContentScale.Crop,
-                                modifier =
-                                    Modifier.fillMaxSize().let {
-                                        if (styleAppliesBlur) it.blur(radius = effectiveBlurRadius.dp) else it
-                                    },
-                            )
-                            val overlayStops = PlayerBackgroundColorUtils.buildBlurOverlayStops(gradientColors)
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .fillMaxSize()
-                                        .background(Brush.verticalGradient(colorStops = overlayStops)),
-                            )
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .fillMaxSize()
-                                        .background(Color.Black.copy(alpha = 0.08f)),
+                                modifier = Modifier.fillMaxSize(),
                             )
                         }
+                        val overlayStops = PlayerBackgroundColorUtils.buildBlurOverlayStops(gradientColors)
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(Brush.verticalGradient(colorStops = overlayStops)),
+                        )
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.08f)),
+                        )
                     }
                 }
             }
@@ -4301,39 +4299,37 @@ fun PlayerBackground(
             }
 
             PlayerBackgroundStyle.BLUR_GRADIENT -> {
-                AnimatedContent(
-                    targetState = backgroundThumbnailUrl,
-                    transitionSpec = {
-                        fadeIn(tween(1000)) togetherWith fadeOut(tween(1000))
-                    },
-                    label = "",
-                ) { thumbnailUrl ->
-                    if (thumbnailUrl != null) {
-                        Box(modifier = Modifier.fillMaxSize()) {
+                if (backgroundThumbnailUrl != null) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        if (styleAppliesBlur) {
+                            com.noescape.nekodeck.ui.component.CachedBlurredArtwork(
+                                model = backgroundThumbnailUrl.highRes(),
+                                blurIntensity = (effectiveBlurRadius / PlayerBackgroundMaxBlurRadius).coerceIn(0.15f, 1f),
+                                crossfadeMillis = 300,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
                             AsyncImage(
-                                model = thumbnailUrl.highRes(),
+                                model = backgroundThumbnailUrl.highRes(),
                                 contentDescription = "Blurred background",
                                 contentScale = ContentScale.Crop,
-                                modifier =
-                                    Modifier.fillMaxSize().let {
-                                        if (styleAppliesBlur) it.blur(radius = effectiveBlurRadius.dp) else it
-                                    },
-                            )
-                            val gradientColorStops =
-                                PlayerBackgroundColorUtils.buildBlurGradientStops(gradientColors)
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .fillMaxSize()
-                                        .background(Brush.verticalGradient(colorStops = gradientColorStops)),
-                            )
-                            Box(
-                                modifier =
-                                    Modifier
-                                        .fillMaxSize()
-                                        .background(Color.Black.copy(alpha = 0.05f)),
+                                modifier = Modifier.fillMaxSize(),
                             )
                         }
+                        val gradientColorStops =
+                            PlayerBackgroundColorUtils.buildBlurGradientStops(gradientColors)
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(Brush.verticalGradient(colorStops = gradientColorStops)),
+                        )
+                        Box(
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .background(Color.Black.copy(alpha = 0.05f)),
+                        )
                     }
                 }
             }
@@ -4379,16 +4375,23 @@ fun PlayerBackground(
 
                             val cm = ColorMatrix(matrix)
 
-                            AsyncImage(
-                                model = Uri.parse(uri),
-                                contentDescription = "Custom background",
-                                contentScale = ContentScale.Crop,
-                                modifier =
-                                    Modifier.fillMaxSize().let {
-                                        if (disableBlur) it else it.blur(radius = blurPx.dp)
-                                    },
-                                colorFilter = ColorFilter.colorMatrix(cm),
-                            )
+                            if (!disableBlur && blurPx >= 0.5f) {
+                                com.noescape.nekodeck.ui.component.CachedBlurredArtwork(
+                                    model = Uri.parse(uri),
+                                    blurIntensity = (blurPx / 48f).coerceIn(0.15f, 1f),
+                                    colorFilter = ColorFilter.colorMatrix(cm),
+                                    crossfadeMillis = 0,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                AsyncImage(
+                                    model = Uri.parse(uri),
+                                    contentDescription = "Custom background",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                    colorFilter = ColorFilter.colorMatrix(cm),
+                                )
+                            }
                             Box(
                                 modifier =
                                     Modifier

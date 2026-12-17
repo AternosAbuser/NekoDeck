@@ -35,7 +35,7 @@ import com.noescape.nekodeck.utils.ImageBlurUtils
 import kotlin.math.roundToInt
 
 private const val BLUR_SAMPLE_SIZE_PX = 96
-private const val BLUR_CACHE_MAX_ENTRIES = 20
+private const val BLUR_CACHE_MAX_ENTRIES = 32
 
 private object BlurredArtworkMemoryCache {
     private val cache = LruCache<String, ImageBitmap>(BLUR_CACHE_MAX_ENTRIES)

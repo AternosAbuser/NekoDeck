@@ -29,16 +29,19 @@ object ImageBlurUtils {
         if (safeRadius <= 0.5f) return source
 
         val maxDimension = max(source.width, source.height)
-        if (maxDimension <= 720 || safeRadius < 8f) {
+        if (maxDimension <= 256 || safeRadius < 4f) {
             return stackBlur(source, safeRadius.roundToInt().coerceAtLeast(1))
         }
 
-        val scale = 720f / maxDimension.toFloat()
+        val scale = 256f / maxDimension.toFloat()
         val scaledWidth = (source.width * scale).roundToInt().coerceAtLeast(1)
         val scaledHeight = (source.height * scale).roundToInt().coerceAtLeast(1)
         val scaled = Bitmap.createScaledBitmap(source, scaledWidth, scaledHeight, true)
         val blurred = stackBlur(scaled, (safeRadius * scale).roundToInt().coerceAtLeast(1))
-        return Bitmap.createScaledBitmap(blurred, source.width, source.height, true)
+        if (scaled !== blurred) scaled.recycle()
+        return Bitmap.createScaledBitmap(blurred, source.width, source.height, true).also {
+            if (blurred !== source) blurred.recycle()
+        }
     }
 
     /**
@@ -49,7 +52,12 @@ object ImageBlurUtils {
         source: Bitmap,
         radius: Int,
     ): Bitmap {
-        val bitmap = source.copy(Bitmap.Config.ARGB_8888, true) ?: source
+        val bitmap =
+            if (source.isMutable && source.config == Bitmap.Config.ARGB_8888) {
+                source
+            } else {
+                source.copy(Bitmap.Config.ARGB_8888, true) ?: source
+            }
         val width = bitmap.width
         val height = bitmap.height
         val pixels = IntArray(width * height)

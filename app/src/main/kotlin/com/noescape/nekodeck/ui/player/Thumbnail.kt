@@ -496,26 +496,17 @@ fun Thumbnail(
                                     val thumbnailArtworkRequest = rememberOfflineArtworkImageRequest(displayUrl)
                                     val thumbnailBgBlurEnabled = backdropEnabled && backdropBlurAmount > 0
 
-                                    if (thumbnailBgBlurEnabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                        val blurRadiusPx = (backdropBlurAmount * 36 / 100f).coerceAtMost(36f)
-                                        AsyncImage(
-                                            model = thumbnailBgRequest,
-                                            contentDescription = null,
+                                    if (thumbnailBgBlurEnabled) {
+                                        com.noescape.nekodeck.ui.component.CachedBlurredArtwork(
+                                            model = displayUrl,
+                                            blurIntensity = (backdropBlurAmount / 100f).coerceIn(0.15f, 1f),
+                                            alpha = 0.6f,
                                             contentScale = ContentScale.FillBounds,
+                                            crossfadeMillis = 0,
                                             modifier =
                                                 Modifier
                                                     .fillMaxSize()
-                                                    .let { if (shouldCropArtwork) it.aspectRatio(1f) else it }
-                                                    .graphicsLayer(
-                                                        renderEffect = BlurEffect(radiusX = blurRadiusPx, radiusY = blurRadiusPx),
-                                                        alpha = 0.6f,
-                                                    ),
-                                        )
-                                    } else if (thumbnailBgBlurEnabled) {
-                                        ThumbnailBgBlurApi30(
-                                            imageUrl = displayUrl,
-                                            blurAmount = backdropBlurAmount,
-                                            shouldCropArtwork = shouldCropArtwork,
+                                                    .let { if (shouldCropArtwork) it.aspectRatio(1f) else it },
                                         )
                                     } else {
                                         AsyncImage(
@@ -586,73 +577,6 @@ fun Thumbnail(
                         .padding(8.dp),
             )
         }
-    }
-}
-
-@Composable
-private fun ThumbnailBgBlurApi30(
-    imageUrl: String?,
-    blurAmount: Int,
-    shouldCropArtwork: Boolean,
-) {
-    val context = LocalContext.current
-    val imageLoader = context.imageLoader
-
-    val blurredBitmap by produceState<Bitmap?>(null, imageUrl, blurAmount) {
-        if (imageUrl == null) return@produceState
-        value =
-            withContext(Dispatchers.IO) {
-                try {
-                    val request =
-                        ImageRequest
-                            .Builder(context)
-                            .data(imageUrl)
-                            .memoryCacheKey(imageUrl)
-                            .diskCacheKey(imageUrl)
-                            .diskCachePolicy(CachePolicy.ENABLED)
-                            .networkCachePolicy(CachePolicy.ENABLED)
-                            .allowHardware(false)
-                            .size(500)
-                            .build()
-                    val result = imageLoader.execute(request)
-                    when (result) {
-                        is SuccessResult -> {
-                            val bitmap = result.image.toBitmap().copy(Bitmap.Config.ARGB_8888, true)
-                            val radius = (blurAmount * 16 / 100f).coerceIn(1f, 16f)
-                            ImageBlurUtils.blur(bitmap, radius)
-                        }
-
-                        else -> {
-                            null
-                        }
-                    }
-                } catch (_: Exception) {
-                    null
-                }
-            }
-    }
-
-    val modifier =
-        Modifier
-            .fillMaxSize()
-            .let { if (shouldCropArtwork) it.aspectRatio(1f) else it }
-            .graphicsLayer(alpha = 0.6f)
-
-    val loadedBitmap = blurredBitmap
-    if (loadedBitmap != null) {
-        Image(
-            painter = BitmapPainter(loadedBitmap.asImageBitmap()),
-            contentDescription = null,
-            contentScale = ContentScale.FillBounds,
-            modifier = modifier,
-        )
-    } else {
-        AsyncImage(
-            model = rememberOfflineArtworkImageRequest(imageUrl),
-            contentDescription = null,
-            contentScale = ContentScale.FillBounds,
-            modifier = modifier,
-        )
     }
 }
 
