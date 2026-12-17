@@ -240,6 +240,7 @@ private fun NewMiniPlayer(
                 duration = duration,
                 playerConnection = playerConnection,
                 colors = contentColors,
+                glassBackground = effectiveBackgroundStyle == MiniPlayerBackgroundStyle.GLASS,
             )
         }
     }

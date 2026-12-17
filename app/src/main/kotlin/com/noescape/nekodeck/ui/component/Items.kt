@@ -1375,6 +1375,7 @@ fun YouTubeListItem(
     isSwipeable: Boolean = true,
     swipeContentBackgroundColor: Color? = null,
     showActiveContainer: Boolean = true,
+    showArtworkWithRank: Boolean = false,
     trailingContent: @Composable RowScope.() -> Unit = {},
     badges: @Composable RowScope.() -> Unit = {
         if (showSourceIcon) {
@@ -1433,15 +1434,38 @@ fun YouTubeListItem(
                 },
             badges = badges,
             thumbnailContent = {
-                ItemThumbnail(
-                    thumbnailUrl = item.thumbnail,
-                    albumIndex = albumIndex,
-                    isSelected = isSelected,
-                    isActive = isActive,
-                    isPlaying = isPlaying,
-                    shape = if (item is ArtistItem) CircleShape else RoundedCornerShape(ThumbnailCornerRadius),
-                    modifier = Modifier.size(ListThumbnailSize),
-                )
+                if (showArtworkWithRank && albumIndex != null) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = albumIndex.toString(),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                            modifier = Modifier.width(20.dp),
+                        )
+                        ItemThumbnail(
+                            thumbnailUrl = item.thumbnail,
+                            isSelected = isSelected,
+                            isActive = isActive,
+                            isPlaying = isPlaying,
+                            shape = MaterialTheme.shapes.extraSmall,
+                            modifier = Modifier.size(48.dp),
+                        )
+                    }
+                } else {
+                    ItemThumbnail(
+                        thumbnailUrl = item.thumbnail,
+                        albumIndex = albumIndex,
+                        isSelected = isSelected,
+                        isActive = isActive,
+                        isPlaying = isPlaying,
+                        shape = if (item is ArtistItem) CircleShape else RoundedCornerShape(ThumbnailCornerRadius),
+                        modifier = Modifier.size(ListThumbnailSize),
+                    )
+                }
             },
             trailingContent = trailingContent,
             modifier = modifier,

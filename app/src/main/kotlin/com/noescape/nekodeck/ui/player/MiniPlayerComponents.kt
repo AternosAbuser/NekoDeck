@@ -93,7 +93,9 @@ import com.noescape.nekodeck.models.MediaMetadata
 import com.noescape.nekodeck.playback.PlayerConnection
 import com.noescape.nekodeck.together.isConnectedToSession
 import com.noescape.nekodeck.ui.component.NekoDeckContinuousShape
+import com.noescape.nekodeck.ui.component.FloatingGlassIcon
 import com.noescape.nekodeck.ui.component.fadingMarquee
+import com.noescape.nekodeck.ui.component.floatingGlassTextShadow
 import com.noescape.nekodeck.ui.component.nekodeckGlassRim
 import com.noescape.nekodeck.utils.rememberLowDataModeActive
 import com.noescape.nekodeck.utils.rememberPreference
@@ -302,6 +304,7 @@ fun SwipeableMiniPlayerBox(
 fun RowScope.MiniPlayerInfo(
     mediaMetadata: MediaMetadata,
     colors: MiniPlayerContentColors,
+    glassBackground: Boolean,
 ) {
     val animationsDisabled = LocalAnimationsDisabled.current
     Column(
@@ -325,7 +328,7 @@ fun RowScope.MiniPlayerInfo(
         ) { title ->
             Text(
                 text = title,
-                style = MaterialTheme.typography.titleMediumEmphasized,
+                style = MaterialTheme.typography.titleMediumEmphasized.copy(shadow = floatingGlassTextShadow(glassBackground)),
                 color = colors.title,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -347,7 +350,7 @@ fun RowScope.MiniPlayerInfo(
         ) { artists ->
             Text(
                 text = artists.joinToString { it.name },
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodySmall.copy(shadow = floatingGlassTextShadow(glassBackground)),
                 color = colors.secondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -443,6 +446,7 @@ private fun MiniPlayerTransportButton(
     enabled: Boolean = true,
     isPrimary: Boolean = false,
     colors: MiniPlayerContentColors,
+    glassBackground: Boolean,
 ) {
     val view = LocalView.current
     val (enableHapticFeedback) = rememberPreference(EnableHapticFeedbackKey, true)
@@ -473,10 +477,12 @@ private fun MiniPlayerTransportButton(
         enabled = enabled,
         colors = buttonColors,
     ) {
-        Icon(
+        FloatingGlassIcon(
             painter = painterResource(iconResId),
             contentDescription = contentDescription,
+            tint = androidx.compose.material3.LocalContentColor.current,
             modifier = Modifier.size(if (isPrimary) 24.dp else 22.dp),
+            shadowEnabled = glassBackground,
         )
     }
 }
@@ -489,6 +495,7 @@ private fun MiniPlayerTransportControls(
     canSkipNext: Boolean,
     playerConnection: PlayerConnection,
     colors: MiniPlayerContentColors,
+    glassBackground: Boolean,
 ) {
     val onNext = remember(playerConnection) { { playerConnection.seekToNext() } }
     val onPlayPause =
@@ -521,6 +528,7 @@ private fun MiniPlayerTransportControls(
             onClick = onPlayPause,
             isPrimary = true,
             colors = colors,
+            glassBackground = glassBackground,
         )
 
         MiniPlayerTransportButton(
@@ -529,6 +537,7 @@ private fun MiniPlayerTransportControls(
             onClick = onNext,
             enabled = canSkipNext,
             colors = colors,
+            glassBackground = glassBackground,
         )
     }
 }
@@ -539,6 +548,7 @@ fun NewMiniPlayerContent(
     duration: Long,
     playerConnection: PlayerConnection,
     colors: MiniPlayerContentColors,
+    glassBackground: Boolean,
 ) {
     val isPlaying by playerConnection.isPlaying.collectAsStateWithLifecycle()
     val playbackState by playerConnection.playbackState.collectAsStateWithLifecycle()
@@ -610,6 +620,7 @@ fun NewMiniPlayerContent(
                 MiniPlayerInfo(
                     mediaMetadata = it,
                     colors = colors,
+                    glassBackground = glassBackground,
                 )
             } ?: Spacer(Modifier.weight(1f))
 
@@ -639,6 +650,7 @@ fun NewMiniPlayerContent(
                 canSkipNext = canSkipNext,
                 playerConnection = playerConnection,
                 colors = colors,
+                glassBackground = glassBackground,
             )
         }
     }

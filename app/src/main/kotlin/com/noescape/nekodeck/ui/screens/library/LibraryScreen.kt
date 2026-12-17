@@ -59,7 +59,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -170,6 +173,7 @@ fun LibraryScreen(
                         .fillMaxWidth()
                         .height(460.dp)
                         .align(Alignment.TopCenter)
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                         .drawWithCache {
                             val leftAurora =
                                 Brush.radialGradient(
@@ -183,9 +187,17 @@ fun LibraryScreen(
                                     center = androidx.compose.ui.geometry.Offset(size.width * 0.86f, 240.dp.toPx()),
                                     radius = size.width * 0.78f,
                                 )
+                            val bottomFade =
+                                Brush.verticalGradient(
+                                    0f to Color.Black,
+                                    0.55f to Color.Black,
+                                    0.8f to Color.Black.copy(alpha = 0.42f),
+                                    1f to Color.Transparent,
+                                )
                             onDrawBehind {
                                 drawRect(leftAurora)
                                 drawRect(rightAurora)
+                                drawRect(bottomFade, blendMode = BlendMode.DstIn)
                             }
                         },
             )

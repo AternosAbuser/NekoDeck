@@ -33,7 +33,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -212,6 +211,7 @@ fun FloatingNavigationToolbar(
                                     screen = screen,
                                     selected = selected,
                                     isDark = isDark,
+                                    glassBackground = backgroundStyle == NavigationBarBackgroundStyle.GLASS,
                                     onClick = onClick,
                                     modifier = Modifier.weight(1f).fillMaxHeight(),
                                 )
@@ -282,7 +282,8 @@ fun FloatingNavigationToolbar(
                                     .background(colorScheme.primary.copy(alpha = if (isDark) 0.22f else 0.14f)),
                         )
                     }
-                    Icon(
+                    FloatingGlassIcon(
+                        shadowEnabled = backgroundStyle == NavigationBarBackgroundStyle.GLASS,
                         painter = painterResource(if (searchSelected) Screens.Search.iconIdActive else Screens.Search.iconIdInactive),
                         contentDescription = null,
                         tint = searchTint,
@@ -355,6 +356,7 @@ private fun NekoDeckDockTab(
     screen: Screens,
     selected: Boolean,
     isDark: Boolean,
+    glassBackground: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -402,7 +404,8 @@ private fun NekoDeckDockTab(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
     ) {
-        Icon(
+        FloatingGlassIcon(
+            shadowEnabled = glassBackground,
             painter = painterResource(if (selected) screen.iconIdActive else screen.iconIdInactive),
             contentDescription = null,
             tint = tint,
@@ -416,6 +419,7 @@ private fun NekoDeckDockTab(
         )
         Text(
             text = label,
+            style = MaterialTheme.typography.labelSmall.copy(shadow = floatingGlassTextShadow(glassBackground)),
             color = tint,
             fontSize = 10.sp,
             lineHeight = 12.sp,

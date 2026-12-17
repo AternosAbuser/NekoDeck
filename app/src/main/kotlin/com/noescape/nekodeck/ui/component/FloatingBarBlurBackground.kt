@@ -7,7 +7,6 @@
 
 package com.noescape.nekodeck.ui.component
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -15,6 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import dev.chrisbanes.haze.ExperimentalHazeApi
 import dev.chrisbanes.haze.HazeInput
@@ -34,6 +34,8 @@ fun FloatingBarBlurBackground(
     pureBlack: Boolean,
     modifier: Modifier = Modifier,
     tint: Color? = null,
+    blurRadius: Dp = if (isAcrylic) 14.dp else 8.dp,
+    tintAlpha: Float = if (isAcrylic) 0.44f else 0.50f,
 ) {
     val colorScheme = MaterialTheme.colorScheme
     val surfaceColor = tint ?: if (pureBlack) Color(0xFF0A0B0F) else colorScheme.surfaceContainerHigh
@@ -56,15 +58,14 @@ fun FloatingBarBlurBackground(
 
     val hazeInput = remember(hazeState) { HazeInput.Sources(hazeState) }
     val blurStyle =
-        remember(isAcrylic, surfaceColor) {
+        remember(surfaceColor, blurRadius, tintAlpha) {
             HazeBlurStyle {
                 backgroundColor(surfaceColor)
-                // Tuned 12dp/7dp radius with zero noise for smooth mid-range GPU frame times
-                blurRadius(if (isAcrylic) 14.dp else 8.dp)
+                blurRadius(blurRadius)
                 noiseFactor(0f)
                 colorEffects(
                     listOf(
-                        HazeColorEffect.tint(surfaceColor.copy(alpha = if (isAcrylic) 0.44f else 0.50f)),
+                        HazeColorEffect.tint(surfaceColor.copy(alpha = tintAlpha)),
                     ),
                 )
                 fallbackColorEffect(HazeColorEffect.tint(surfaceColor))

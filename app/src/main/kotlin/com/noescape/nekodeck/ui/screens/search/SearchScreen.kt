@@ -31,10 +31,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -58,7 +55,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -426,47 +422,6 @@ private fun SearchMoodAndGenresGrid(
 
 private val MoodAndGenresMinCellWidth = 180.dp
 
-private val SuggestedSongGroupHorizontalPadding = 12.dp
-private val SuggestedSongGroupVerticalPadding = 2.dp
-private val SuggestedSongGroupItemSpacing = 2.dp
-private val SuggestedSongGroupLargeCorner = 28.dp
-private val SuggestedSongGroupSmallCorner = 6.dp
-
-private fun segmentedSuggestedSongShape(
-    index: Int,
-    count: Int,
-): Shape {
-    val large = SuggestedSongGroupLargeCorner
-    val small = SuggestedSongGroupSmallCorner
-    return when {
-        count <= 1 -> {
-            RoundedCornerShape(large)
-        }
-
-        index == 0 -> {
-            RoundedCornerShape(
-                topStart = large,
-                topEnd = large,
-                bottomEnd = small,
-                bottomStart = small,
-            )
-        }
-
-        index == count - 1 -> {
-            RoundedCornerShape(
-                topStart = small,
-                topEnd = small,
-                bottomEnd = large,
-                bottomStart = large,
-            )
-        }
-
-        else -> {
-            RoundedCornerShape(small)
-        }
-    }
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun SuggestedSongsSection(
@@ -488,30 +443,21 @@ private fun SuggestedSongsSection(
     ) {
         val visibleSongs = remember(songs) { songs.take(6) }
 
-        Column(
-            verticalArrangement = Arrangement.spacedBy(SuggestedSongGroupItemSpacing),
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .padding(
-                        horizontal = SuggestedSongGroupHorizontalPadding,
-                        vertical = SuggestedSongGroupVerticalPadding,
-                    ),
-        ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp)) {
             visibleSongs.forEachIndexed { index, song ->
                 val isActive = song.id == mediaMetadata?.id
-                Card(
-                    shape = segmentedSuggestedSongShape(index = index, count = visibleSongs.size),
-                    colors =
-                        CardDefaults.cardColors(
-                            containerColor =
-                                if (isActive) {
-                                    MaterialTheme.colorScheme.secondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainerLow
-                                },
-                        ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                YouTubeListItem(
+                    item = song,
+                    albumIndex = index + 1,
+                    viewCountText = song.viewCountText,
+                    isActive = isActive,
+                    isPlaying = isPlaying,
+                    isSwipeable = false,
+                    showActiveContainer = false,
+                    showArtworkWithRank = true,
+                    trailingContent = {
+                        YouTubeSongMenuButton(song = song, navController = navController)
+                    },
                     modifier =
                         Modifier
                             .fillMaxWidth()
@@ -539,21 +485,7 @@ private fun SuggestedSongsSection(
                                     }
                                 },
                             ),
-                ) {
-                    YouTubeListItem(
-                        item = song,
-                        albumIndex = index + 1,
-                        viewCountText = song.viewCountText,
-                        isActive = isActive,
-                        isPlaying = isPlaying,
-                        isSwipeable = false,
-                        showActiveContainer = false,
-                        trailingContent = {
-                            YouTubeSongMenuButton(song = song, navController = navController)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
+                )
             }
         }
     }
