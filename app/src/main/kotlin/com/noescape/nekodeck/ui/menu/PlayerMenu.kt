@@ -106,6 +106,7 @@ import com.noescape.nekodeck.ui.component.ListDialog
 import com.noescape.nekodeck.ui.component.MenuSurfaceSection
 import com.noescape.nekodeck.ui.component.NewAction
 import com.noescape.nekodeck.ui.component.NewActionGrid
+import com.noescape.nekodeck.ui.component.fadingMarquee
 import com.noescape.nekodeck.ui.player.rememberDeviceMusicVolumeController
 import com.noescape.nekodeck.ui.utils.navigateToAlbum
 import com.noescape.nekodeck.ui.utils.navigateToArtist
@@ -401,7 +402,7 @@ fun PlayerMenu(
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.basicMarquee(),
+                    modifier = Modifier.fadingMarquee(),
                 )
                 if (nowPlayingSubtitle.isNotBlank()) {
                     Text(
@@ -410,7 +411,7 @@ fun PlayerMenu(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.basicMarquee(),
+                        modifier = Modifier.fadingMarquee(),
                     )
                 }
             }

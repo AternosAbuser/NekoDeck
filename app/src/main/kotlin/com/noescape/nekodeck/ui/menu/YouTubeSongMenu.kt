@@ -94,6 +94,7 @@ import com.noescape.nekodeck.ui.component.LocalBottomSheetPageState
 import com.noescape.nekodeck.ui.component.MenuSurfaceSection
 import com.noescape.nekodeck.ui.component.NewAction
 import com.noescape.nekodeck.ui.component.NewActionGrid
+import com.noescape.nekodeck.ui.component.fadingMarquee
 import com.noescape.nekodeck.ui.utils.ShowMediaInfo
 import com.noescape.nekodeck.ui.utils.navigateToAlbum
 import com.noescape.nekodeck.ui.utils.navigateToArtist
@@ -249,7 +250,7 @@ fun YouTubeSongMenu(
             headlineContent = {
                 Text(
                     text = song.title,
-                    modifier = Modifier.basicMarquee(),
+                    modifier = Modifier.fadingMarquee(),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

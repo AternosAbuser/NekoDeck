@@ -32,7 +32,6 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
@@ -190,6 +189,7 @@ import com.noescape.nekodeck.ui.component.BottomSheet
 import com.noescape.nekodeck.ui.component.BottomSheetState
 import com.noescape.nekodeck.ui.component.LocalBottomSheetPageState
 import com.noescape.nekodeck.ui.component.LocalMenuState
+import com.noescape.nekodeck.ui.component.fadingMarquee
 import com.noescape.nekodeck.ui.component.rememberBottomSheetState
 import com.noescape.nekodeck.ui.menu.AddToPlaylistDialog
 import com.noescape.nekodeck.ui.menu.PlayerMenu
@@ -2171,7 +2171,7 @@ private fun LittlePlayerContent(
                             style = LocalTextStyle.current,
                             fontSize = titleSize,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.basicMarquee(),
+                            modifier = Modifier.fadingMarquee(),
                         )
                     }
 
@@ -2189,7 +2189,7 @@ private fun LittlePlayerContent(
                                 style = MaterialTheme.typography.bodyMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.basicMarquee(),
+                                modifier = Modifier.fadingMarquee(),
                             )
                         }
                     }
@@ -2206,7 +2206,7 @@ private fun LittlePlayerContent(
                                 style = MaterialTheme.typography.bodyMedium,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.basicMarquee(),
+                                modifier = Modifier.fadingMarquee(),
                             )
                         }
                     }

@@ -82,6 +82,7 @@ import dev.chrisbanes.haze.hazeSource
 import dev.chrisbanes.haze.rememberHazeState
 import com.noescape.nekodeck.R
 import com.noescape.nekodeck.ui.component.ListDialog
+import com.noescape.nekodeck.ui.component.fadingMarquee
 import com.noescape.nekodeck.canvas.CanvasVideo
 import com.noescape.nekodeck.ui.player.LandscapePlayerControls
 import com.noescape.nekodeck.ui.player.CanvasArtworkPlayer
@@ -604,7 +605,7 @@ private fun MetadataRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier =
                     Modifier
-                        .basicMarquee()
+                        .fadingMarquee()
                         .clickable(enabled = albumId != null) {
                             onAction(ImmersivePlayerAction.OpenAlbum)
                         },
@@ -618,7 +619,7 @@ private fun MetadataRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier =
                     Modifier
-                        .basicMarquee()
+                        .fadingMarquee()
                         .clickable(enabled = artists.any { !it.id.isNullOrBlank() }) {
                             onAction(ImmersivePlayerAction.OpenArtists)
                         },

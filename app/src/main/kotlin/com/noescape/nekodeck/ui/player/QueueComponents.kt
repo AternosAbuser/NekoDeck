@@ -86,6 +86,7 @@ import com.noescape.nekodeck.extensions.toMediaItem
 import com.noescape.nekodeck.ml.TasteFlowMode
 import com.noescape.nekodeck.ui.component.ActionPromptDialog
 import com.noescape.nekodeck.ui.component.NekoDeckContinuousShape
+import com.noescape.nekodeck.ui.component.fadingMarquee
 import com.noescape.nekodeck.ui.component.nekodeckGlassRim
 import com.noescape.nekodeck.viewmodels.NekoTasteViewModel
 import com.noescape.nekodeck.utils.makeTimeString
@@ -562,7 +563,7 @@ fun QueueCollapsedContentV2(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .basicMarquee(),
+                                    .fadingMarquee(),
                         )
                     } else {
                         Icon(
@@ -883,7 +884,7 @@ fun QueueCollapsedContentV1(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.basicMarquee(),
+                        modifier = Modifier.fadingMarquee(),
                     )
                 }
             }
@@ -916,7 +917,7 @@ fun QueueCollapsedContentV1(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.basicMarquee(),
+                                modifier = Modifier.fadingMarquee(),
                             )
                         } else {
                             Text(
@@ -925,7 +926,7 @@ fun QueueCollapsedContentV1(
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                                 textAlign = TextAlign.Center,
-                                modifier = Modifier.basicMarquee(),
+                                modifier = Modifier.fadingMarquee(),
                             )
                         }
                     }
@@ -955,7 +956,7 @@ fun QueueCollapsedContentV1(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.basicMarquee(),
+                        modifier = Modifier.fadingMarquee(),
                     )
                 }
             }
@@ -1075,7 +1076,7 @@ fun QueueCollapsedContentV4(
                             modifier =
                                 Modifier
                                     .fillMaxWidth()
-                                    .basicMarquee(),
+                                    .fadingMarquee(),
                         )
                     } else {
                         Icon(

@@ -24,6 +24,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import com.noescape.nekodeck.ui.component.fadingMarquee
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -623,7 +624,7 @@ fun AodPlayerScreen(
                     textAlign = textAlign,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .then(if (marqueeTitles) Modifier.basicMarquee() else Modifier),
+                        .then(if (marqueeTitles) Modifier.fadingMarquee() else Modifier),
                 )
                 AnimatedVisibility(
                     visible = showFullContent && showArtist,
@@ -657,7 +658,7 @@ fun AodPlayerScreen(
                             textAlign = textAlign,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .basicMarquee(),
+                                .fadingMarquee(),
                         )
                     }
                 }

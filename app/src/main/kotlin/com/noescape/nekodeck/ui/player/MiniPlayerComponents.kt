@@ -91,6 +91,7 @@ import com.noescape.nekodeck.models.MediaMetadata
 import com.noescape.nekodeck.playback.PlayerConnection
 import com.noescape.nekodeck.together.isConnectedToSession
 import com.noescape.nekodeck.ui.component.NekoDeckContinuousShape
+import com.noescape.nekodeck.ui.component.fadingMarquee
 import com.noescape.nekodeck.ui.component.nekodeckGlassRim
 import com.noescape.nekodeck.utils.rememberLowDataModeActive
 import com.noescape.nekodeck.utils.rememberPreference
@@ -318,7 +319,7 @@ fun RowScope.MiniPlayerInfo(
                 color = colors.title,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.basicMarquee(),
+                modifier = Modifier.fadingMarquee(),
             )
         }
 
@@ -333,7 +334,7 @@ fun RowScope.MiniPlayerInfo(
                 color = colors.secondary,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.basicMarquee(),
+                modifier = Modifier.fadingMarquee(),
             )
         }
     }
@@ -429,12 +430,10 @@ private fun MiniPlayerTransportButton(
     val view = LocalView.current
     val (enableHapticFeedback) = rememberPreference(EnableHapticFeedbackKey, true)
 
-    val containerColor =
-        if (isPrimary) colors.primaryButtonContainer else colors.secondaryButtonContainer
     val buttonColors =
         IconButtonDefaults.iconButtonColors(
-            containerColor = containerColor,
-            contentColor = if (isPrimary) colors.primaryButtonIcon else colors.buttonIcon,
+            containerColor = Color.Transparent,
+            contentColor = if (isPrimary) colors.title else colors.buttonIcon,
             disabledContainerColor = Color.Transparent,
             disabledContentColor = colors.disabledButtonIcon,
         )
@@ -450,43 +449,17 @@ private fun MiniPlayerTransportButton(
                 onClick()
             }
         }
-    val content: @Composable () -> Unit =
-        remember(iconResId, contentDescription, isPrimary) {
-            @Composable {
-                Icon(
-                    painter = painterResource(iconResId),
-                    contentDescription = contentDescription,
-                    modifier = Modifier.size(if (isPrimary) 24.dp else 20.dp),
-                )
-            }
-        }
-
-    val isPlayingForShape = isPrimary && iconResId == R.drawable.pause
-    val disableAnimations = LocalAnimationsDisabled.current
-    val motionScheme = MaterialTheme.motionScheme
-    val primaryCorner by animateDpAsState(
-        targetValue = if (isPlayingForShape) 14.dp else 24.dp,
-        animationSpec = if (disableAnimations) snap() else motionScheme.fastSpatialSpec(),
-        label = "miniPlayPauseCorner",
-    )
-
-    if (isPrimary) {
-        FilledIconButton(
-            onClick = handleClick,
-            shape = androidx.compose.foundation.shape.RoundedCornerShape(primaryCorner),
-            modifier = modifier.size(46.dp),
-            enabled = enabled,
-            colors = buttonColors,
-            content = content,
-        )
-    } else {
-        IconButton(
-            onClick = handleClick,
-            shapes = IconButtonDefaults.shapes(),
-            modifier = modifier.size(44.dp),
-            enabled = enabled,
-            colors = buttonColors,
-            content = content,
+    IconButton(
+        onClick = handleClick,
+        shapes = IconButtonDefaults.shapes(),
+        modifier = modifier.size(48.dp),
+        enabled = enabled,
+        colors = buttonColors,
+    ) {
+        Icon(
+            painter = painterResource(iconResId),
+            contentDescription = contentDescription,
+            modifier = Modifier.size(if (isPrimary) 24.dp else 22.dp),
         )
     }
 }
@@ -500,7 +473,6 @@ private fun MiniPlayerTransportControls(
     playerConnection: PlayerConnection,
     colors: MiniPlayerContentColors,
 ) {
-    val onPrevious = remember(playerConnection) { { playerConnection.seekToPrevious() } }
     val onNext = remember(playerConnection) { { playerConnection.seekToNext() } }
     val onPlayPause =
         remember(playbackState, playerConnection) {
@@ -518,14 +490,6 @@ private fun MiniPlayerTransportControls(
         horizontalArrangement = Arrangement.spacedBy(MiniPlayerTransportButtonSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        MiniPlayerTransportButton(
-            iconResId = R.drawable.skip_previous,
-            contentDescription = stringResource(R.string.widget_previous),
-            onClick = onPrevious,
-            enabled = canSkipPrevious,
-            colors = colors,
-        )
-
         MiniPlayerTransportButton(
             iconResId =
                 when {

@@ -30,7 +30,6 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -93,6 +92,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
 import com.noescape.nekodeck.ui.component.LocalMenuState
 import com.noescape.nekodeck.ui.component.NekoDeckContinuousShape
+import com.noescape.nekodeck.ui.component.fadingMarquee
 import com.noescape.nekodeck.ui.component.nekodeckGlassRim
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
@@ -278,7 +278,7 @@ fun PlayerTitleSection(
             fontWeight = FontWeight.Bold,
             modifier =
                 Modifier
-                    .basicMarquee()
+                    .fadingMarquee()
                     .combinedClickable(
                         enabled = true,
                         indication = null,
@@ -299,7 +299,7 @@ fun PlayerTitleSection(
         modifier =
             Modifier
                 .fillMaxWidth()
-                .basicMarquee()
+                .fadingMarquee()
                 .padding(end = 12.dp),
     )
 }
@@ -2144,7 +2144,7 @@ fun V8PlayerControlsContent(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .basicMarquee(),
+                            .fadingMarquee(),
                 )
 
                 Spacer(Modifier.height(sectionGap))
@@ -2657,7 +2657,7 @@ private fun V8Header(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .basicMarquee(),
+                    .fadingMarquee(),
         )
     }
 }
@@ -2749,7 +2749,7 @@ private fun V8MetadataActions(
                 fontWeight = FontWeight.Bold,
                 modifier =
                     Modifier
-                        .basicMarquee()
+                        .fadingMarquee()
                         .clickable(
                             indication = null,
                             interactionSource = remember { MutableInteractionSource() },
@@ -2766,7 +2766,7 @@ private fun V8MetadataActions(
                     fontWeight = FontWeight.Medium,
                 ),
                 color = foreground.copy(alpha = 0.72f),
-                modifier = Modifier.fillMaxWidth().basicMarquee(),
+                modifier = Modifier.fillMaxWidth().fadingMarquee(initialDelayMillis = 6500),
             )
         }
 
@@ -3556,7 +3556,7 @@ private fun V9PortraitContent(
                         textAlign = TextAlign.Start,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .basicMarquee()
+                            .fadingMarquee()
                             .clickable(
                                 indication = null,
                                 interactionSource = remember { MutableInteractionSource() },
@@ -3571,7 +3571,7 @@ private fun V9PortraitContent(
                         textAlign = TextAlign.Start,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .basicMarquee(),
+                            .fadingMarquee(),
                     )
                 }
 
@@ -3844,7 +3844,7 @@ private fun V9Header(
             modifier =
                 Modifier
                     .weight(1f)
-                    .basicMarquee(),
+                    .fadingMarquee(),
         )
 
         Row(
@@ -3964,7 +3964,7 @@ private fun V9Metadata(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .basicMarquee()
+                    .fadingMarquee()
                     .clickable(
                         indication = null,
                         interactionSource = remember { MutableInteractionSource() },
@@ -3980,7 +3980,7 @@ private fun V9Metadata(
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .basicMarquee(),
+                    .fadingMarquee(),
         )
     }
 }
@@ -4784,7 +4784,7 @@ fun V10PlayerContent(
                         onArtistClick = onArtistClick,
                         style = MaterialTheme.typography.labelLarge,
                         color = accent.copy(alpha = 0.8f),
-                        modifier = Modifier.fillMaxWidth().basicMarquee(),
+                        modifier = Modifier.fillMaxWidth().fadingMarquee(),
                     )
                     Row(
                         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -5005,7 +5005,7 @@ fun V10PlayerContent(
                     onArtistClick = onArtistClick,
                     style = MaterialTheme.typography.labelLarge.copy(letterSpacing = 2.sp),
                     color = accent.copy(alpha = 0.8f),
-                    modifier = Modifier.basicMarquee(
+                    modifier = Modifier.fadingMarquee(
                         iterations = Int.MAX_VALUE,
                         initialDelayMillis = 2000
                     ),
