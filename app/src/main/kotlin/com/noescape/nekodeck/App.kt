@@ -212,6 +212,16 @@ class App :
 
         applicationScope.launch(Dispatchers.IO) {
             try {
+                com.noescape.nekodeck.utils.YTPlayerUtils.warmUpNewPipe()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (throwable: Throwable) {
+                Timber.tag("YTPlayerUtils").w(throwable, "NewPipe JS deobfuscator prewarm failed")
+            }
+        }
+
+        applicationScope.launch(Dispatchers.IO) {
+            try {
                 val prefs = dataStore.data.first()
 
                 prefs[ContentCountryKey]?.takeIf { it != SYSTEM_DEFAULT }?.let { country ->

@@ -20,7 +20,10 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.guava.future
 import com.noescape.nekodeck.constants.AudioQuality
 import com.noescape.nekodeck.constants.PlayerStreamClient
@@ -358,11 +361,20 @@ class ResolveAudioStreamUseCase
             val legacy: suspend () -> ResolvedAudioStream = { resolveVerifiedLegacyStream(request, fastStart) }
             val youtubei: suspend () -> ResolvedAudioStream = {
                 val authState = YTPlayerUtils.ensureYoutubeiPoTokensForPlayback(request.mediaId, request.authState)
-                youtubeiRepository.resolve(request.copy(authState = authState), priority).also { verify(it, fastStart) }
+                youtubeiRepository.resolve(request.copy(authState = authState), priority).also {
+                    if (!fastStart) verify(it, fastStart = false)
+                }
             }
             // The legacy resolver supports explicit AAC/Atmos selection; Youtubei only has bitrate tiers.
             val legacyFirst = recovering ||
                 request.quality == AudioQuality.AAC || request.quality == AudioQuality.DOLBY_ATMOS
+            if (fastStart && !legacyFirst) {
+                return racePlayableStreams(
+                    first = legacy,
+                    second = youtubei,
+                    isTerminal = { it is YTPlayerUtils.LoginRequiredForPlaybackException },
+                )
+            }
             return firstPlayableStream(
                 primary = if (legacyFirst) legacy else youtubei,
                 fallback = if (legacyFirst) youtubei else legacy,
@@ -370,10 +382,56 @@ class ResolveAudioStreamUseCase
             )
         }
 
+        private suspend fun racePlayableStreams(
+            first: suspend () -> ResolvedAudioStream,
+            second: suspend () -> ResolvedAudioStream,
+            isTerminal: (Throwable) -> Boolean,
+        ): ResolvedAudioStream =
+            coroutineScope {
+                val channel = Channel<Result<ResolvedAudioStream>>(2)
+                val jobs =
+                    listOf(first, second).map { resolver ->
+                        launch {
+                            val result =
+                                try {
+                                    Result.success(resolver())
+                                } catch (cancellation: CancellationException) {
+                                    throw cancellation
+                                } catch (throwable: Throwable) {
+                                    Result.failure(throwable)
+                                }
+                            channel.trySend(result)
+                        }
+                    }
+                var firstFailure: Throwable? = null
+                repeat(2) {
+                    val result = channel.receive()
+                    result.getOrNull()?.let { stream ->
+                        jobs.forEach { it.cancel() }
+                        return@coroutineScope stream
+                    }
+                    val failure = result.exceptionOrNull()
+                    if (failure != null) {
+                        if (isTerminal(failure)) {
+                            jobs.forEach { it.cancel() }
+                            throw failure
+                        }
+                        if (firstFailure == null) {
+                            firstFailure = failure
+                        } else {
+                            failure.addSuppressed(firstFailure)
+                            throw failure
+                        }
+                    }
+                }
+                throw firstFailure ?: IllegalStateException("No playable stream resolved")
+            }
+
         private suspend fun resolveVerifiedLegacyStream(request: AudioStreamRequest, fastStart: Boolean): ResolvedAudioStream {
             val stream = resolveViaLegacyClients(request)
+            if (fastStart) return stream
             try {
-                verify(stream, fastStart)
+                verify(stream, fastStart = false)
                 return stream
             } catch (failure: StreamProbeException) {
                 if (failure.statusCode !in setOf(403, 404, 410)) throw failure
@@ -384,7 +442,7 @@ class ResolveAudioStreamUseCase
                         request.mediaId, profile.clientKey, failure.statusCode, stream.authFingerprint,
                     )
                 }
-                return resolveViaLegacyClients(request).also { verify(it, fastStart) }
+                return resolveViaLegacyClients(request).also { verify(it, fastStart = false) }
             }
         }
 

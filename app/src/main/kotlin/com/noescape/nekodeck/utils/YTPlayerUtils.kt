@@ -12,6 +12,10 @@ import androidx.media3.common.PlaybackException
 import io.ktor.client.plugins.ClientRequestException
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.noescape.nekodeck.constants.AudioQuality
@@ -47,6 +51,22 @@ object YTPlayerUtils {
     private const val PLAYBACK_DATA_RESOLUTION_MUTEX_COUNT = 32
     const val STREAM_URL_EXPIRY_SAFETY_MS = 60_000L
     private val RETRYABLE_STREAM_RESPONSE_CODES = setOf(403, 404, 410, 416)
+    private val signatureTimestampLock = Any()
+    @Volatile
+    private var cachedSignatureTimestamp: Int? = null
+    @Volatile
+    private var cachedSignatureTimestampAtMs: Long = 0L
+    private const val SIGNATURE_TIMESTAMP_TTL_MS = 6 * 60 * 60 * 1000L
+
+    fun peekSignatureTimestamp(): Int? {
+        val value = cachedSignatureTimestamp ?: return null
+        val ageMs = System.currentTimeMillis() - cachedSignatureTimestampAtMs
+        return if (ageMs in 0 until SIGNATURE_TIMESTAMP_TTL_MS) value else null
+    }
+
+    suspend fun warmUpNewPipe(seedVideoId: String = "dQw4w9WgXcQ") {
+        getSignatureTimestampOrNull(seedVideoId)
+    }
 
     private fun extractExpireTimestampMsFromUrl(url: String): Long? {
         val expireTimestamp =
@@ -832,8 +852,8 @@ object YTPlayerUtils {
         networkMetered: Boolean?,
     ): PlaybackData {
         Timber.tag(logTag).i("Fetching player response for videoId: $videoId, playlistId: $playlistId")
-        val signatureTimestamp = getSignatureTimestampOrNull(videoId)
-        Timber.tag(logTag).v("Signature timestamp: $signatureTimestamp")
+        var signatureTimestamp = peekSignatureTimestamp()
+        Timber.tag(logTag).v("Cached signature timestamp: $signatureTimestamp")
 
         var authState = YouTube.currentPlaybackAuthState()
         val hasLoginCookie = authState.hasLoginCookie
@@ -1013,7 +1033,94 @@ object YTPlayerUtils {
 
         fun authMode(usesCookieAuthentication: Boolean): String = if (usesCookieAuthentication) "logged-in" else "visitor"
 
-        for ((index, candidateClient) in streamClients.withIndex()) {
+        fun clientNeedsSignatureTimestamp(client: YouTubeClient): Boolean =
+            client == WEB_REMIX || client == WEB || client == MWEB || client == ANONYMOUS_MWEB_CLIENT || client == WEB_CREATOR || client == WEB_PRIMARY || client == TVHTML5
+
+        val isMeteredForRace = networkMetered ?: connectivityManager.isActiveNetworkMetered
+        val raceExpectedDurationMs = expectedDurationMs
+        val raceClients =
+            streamClients
+                .filter { client -> !(client != MAIN_CLIENT && client.loginRequired && !shouldUseCookieAuthentication(client)) }
+                .take(2)
+
+        val racedWinner =
+            if (raceClients.size >= 2) {
+                coroutineScope {
+                    val resultChannel = Channel<Pair<YouTubeClient, Pair<PlayerResponse, Pair<PlayerResponse.StreamingData.Format, String>>>?>(raceClients.size)
+                    val jobs =
+                        raceClients.map { raceClient ->
+                            launch {
+                                val winner =
+                                    runCatching {
+                                        val sigTs =
+                                            if (clientNeedsSignatureTimestamp(raceClient)) {
+                                                signatureTimestamp ?: getSignatureTimestampOrNull(videoId)?.also { signatureTimestamp = it }
+                                            } else {
+                                                signatureTimestamp
+                                            }
+                                        val resp =
+                                            if (raceClient == metadataClient) {
+                                                metadataPlayerResponse
+                                            } else {
+                                                YouTube
+                                                    .player(
+                                                        videoId = videoId,
+                                                        playlistId = playlistId,
+                                                        client = raceClient,
+                                                        signatureTimestamp = sigTs,
+                                                        setLogin = shouldUseCookieAuthentication(raceClient),
+                                                        authState = authState,
+                                                    ).getPlaybackPlayerResponseOrNull(videoId, authState)
+                                            } ?: return@runCatching null
+                                        if (resp.playabilityStatus.status != "OK") return@runCatching null
+                                        val candidates = selectAudioFormatCandidates(resp, audioQuality, isMeteredForRace)
+                                        for (candidate in candidates) {
+                                            if (canUseLoggedInPlayback && raceExpectedDurationMs != null && isLikelyPreview(candidate, raceExpectedDurationMs)) continue
+                                            if (shouldSkipCipheredWebCandidate(raceClient, candidate, videoId, authState)) continue
+                                            val cacheKey = buildStreamCacheKey(videoId, candidate.itag, raceClient, authState.streamCacheFingerprint)
+                                            val cached = streamUrlCache[cacheKey]
+                                            val url =
+                                                if (cached != null && cached.expiresAtMs > System.currentTimeMillis() + STREAM_URL_EXPIRY_SAFETY_MS) {
+                                                    cached.url
+                                                } else {
+                                                    findUrl(candidate, videoId, raceClient, authState).getOrNull()
+                                                } ?: continue
+                                            return@runCatching raceClient to (resp to (candidate to url))
+                                        }
+                                        null
+                                    }.getOrNull()
+                                resultChannel.trySend(winner)
+                            }
+                        }
+                    var found: Pair<YouTubeClient, Pair<PlayerResponse, Pair<PlayerResponse.StreamingData.Format, String>>>? = null
+                    repeat(raceClients.size) {
+                        val next = resultChannel.receive()
+                        if (next != null && found == null) {
+                            found = next
+                            jobs.forEach { it.cancel() }
+                            return@coroutineScope found
+                        }
+                    }
+                    found
+                }
+            } else {
+                null
+            }
+
+        if (racedWinner != null) {
+            val (winnerClient, payload) = racedWinner
+            val (winnerResponse, formatAndUrl) = payload
+            val (winnerFormat, winnerUrl) = formatAndUrl
+            streamClientUsed = winnerClient
+            streamPlayerResponse = winnerResponse
+            format = winnerFormat
+            streamUrl = winnerUrl
+            streamExpiresInSeconds =
+                resolveExpireSeconds(
+                    apiExpire = winnerResponse.streamingData?.expiresInSeconds,
+                    streamUrl = winnerUrl,
+                )
+        } else for ((index, candidateClient) in streamClients.withIndex()) {
             var client = candidateClient
             var requestUsesCookieAuthentication = shouldUseCookieAuthentication(client)
             format = null
@@ -1052,6 +1159,12 @@ object YTPlayerUtils {
                 continue
             }
 
+            val clientSigTimestamp =
+                if (clientNeedsSignatureTimestamp(client)) {
+                    signatureTimestamp ?: getSignatureTimestampOrNull(videoId)?.also { signatureTimestamp = it }
+                } else {
+                    signatureTimestamp
+                }
             streamPlayerResponse =
                 if (client == metadataClient) {
                     metadataPlayerResponse
@@ -1062,7 +1175,7 @@ object YTPlayerUtils {
                             videoId = videoId,
                             playlistId = playlistId,
                             client = client,
-                            signatureTimestamp = signatureTimestamp,
+                            signatureTimestamp = clientSigTimestamp,
                             setLogin = requestUsesCookieAuthentication,
                             authState = authState,
                         ).also { result ->
@@ -1570,11 +1683,17 @@ object YTPlayerUtils {
      * Wrapper around the [NewPipeUtils.getSignatureTimestamp] function which reports exceptions
      */
     private suspend fun getSignatureTimestampOrNull(videoId: String): Int? {
+        peekSignatureTimestamp()?.let { return it }
         Timber.tag(logTag).i("Getting signature timestamp for videoId: $videoId")
         return NewPipeUtils
             .getSignatureTimestamp(videoId)
-            .onSuccess { Timber.tag(logTag).i("Signature timestamp obtained: $it") }
-            .onFailure {
+            .onSuccess { resolved ->
+                synchronized(signatureTimestampLock) {
+                    cachedSignatureTimestamp = resolved
+                    cachedSignatureTimestampAtMs = System.currentTimeMillis()
+                }
+                Timber.tag(logTag).i("Signature timestamp obtained: $resolved")
+            }.onFailure {
                 Timber.tag(logTag).e(it, "Failed to get signature timestamp")
                 reportException(it)
             }.getOrNull()

@@ -75,6 +75,9 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -378,6 +381,22 @@ private fun SongSourceIcon(isLocal: Boolean) {
 }
 
 @Composable
+private fun Modifier.preloadOnPress(mediaId: String?): Modifier {
+    val playerConnection = LocalPlayerConnection.current ?: return this
+    if (mediaId.isNullOrBlank()) return this
+    return pointerInput(mediaId, playerConnection) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (event.changes.any { it.changedToDownIgnoreConsumed() }) {
+                    playerConnection.service.preloadOnTouchDown(mediaId)
+                }
+            }
+        }
+    }
+}
+
+@Composable
 fun SongListItem(
     song: Song,
     modifier: Modifier = Modifier,
@@ -418,6 +437,7 @@ fun SongListItem(
 ) {
     val swipeEnabled by rememberPreference(SwipeToSongKey, defaultValue = true)
     val resolvedSwipeContentBackgroundColor = swipeContentBackgroundColor ?: MaterialTheme.colorScheme.surface
+    val pressPreloadModifier = Modifier.preloadOnPress(song.id)
 
     val content: @Composable () -> Unit = {
         ListItem(
@@ -443,7 +463,7 @@ fun SongListItem(
                 )
             },
             trailingContent = trailingContent,
-            modifier = modifier,
+            modifier = modifier.then(pressPreloadModifier),
             isActive = isActive,
             showActiveContainer = showActiveContainer,
         )
@@ -1356,7 +1376,7 @@ fun MediaMetadataListItem(
             )
         },
         trailingContent = trailingContent,
-        modifier = modifier,
+        modifier = modifier.preloadOnPress(mediaMetadata.id),
         isActive = isActive,
     )
 }
@@ -1468,7 +1488,7 @@ fun YouTubeListItem(
                 }
             },
             trailingContent = trailingContent,
-            modifier = modifier,
+            modifier = modifier.then(if (item is SongItem) Modifier.preloadOnPress(item.id) else Modifier),
             isActive = isActive,
             showActiveContainer = showActiveContainer,
         )
@@ -1606,7 +1626,7 @@ fun YouTubeGridItem(
         },
         thumbnailRatio = resolvedThumbnailRatio,
         fillMaxWidth = fillMaxWidth,
-        modifier = modifier,
+        modifier = modifier.then(if (item is SongItem) Modifier.preloadOnPress(item.id) else Modifier),
     )
 }
 

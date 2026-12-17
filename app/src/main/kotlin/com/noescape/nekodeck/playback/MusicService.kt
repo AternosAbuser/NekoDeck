@@ -7260,6 +7260,39 @@ class MusicService :
         }
     }
 
+    internal fun preloadOnTouchDown(mediaId: String) {
+        val configuration = playbackPreloadConfiguration ?: return
+        if (!configuration.enabled ||
+            !playerInitialized.value ||
+            isLowDataModeActive() ||
+            player.currentMediaItem?.mediaId == mediaId
+        ) return
+
+        val request =
+            AudioStreamRequest(
+                mediaId = mediaId,
+                quality = configuration.quality,
+                networkMetered = connectivityManager.isActiveNetworkMetered,
+                purpose = StreamPurpose.PLAYBACK,
+                authState = YouTube.currentPlaybackAuthState(),
+                allowModules = false,
+            )
+        if (resolveAudioStream.peek(request) != null ||
+            playerCache.isFullyCached(mediaId) ||
+            downloadCache.isFullyCached(mediaId)
+        ) return
+
+        ioScope.launch {
+            try {
+                withTimeoutOrNull(5_000L) { resolveAudioStream.preload(request) }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Exception) {
+                // Regular playback resolution handles failures on click.
+            }
+        }
+    }
+
     private fun updateNextStreamPreload() {
         val configuration = playbackPreloadConfiguration
         if (configuration == null || !configuration.enabled) {
