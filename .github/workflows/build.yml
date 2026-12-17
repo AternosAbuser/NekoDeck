@@ -236,7 +236,7 @@ jobs:
           exit 1
 
       - name: Sign APK
-        if: ${{ secrets.KEYSTORE != '' }}
+        continue-on-error: true
         uses: ilharp/sign-android-release@v2.0.0
         with:
           releaseDir: ${{ steps.release_dir.outputs.release_dir }}/
@@ -277,7 +277,6 @@ jobs:
           if-no-files-found: error
 
       - name: Send APK to Telegram
-        if: ${{ secrets.TELEGRAM_BOT_TOKEN != '' && secrets.TELEGRAM_CHAT_ID != '' }}
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -287,9 +286,12 @@ jobs:
           RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           python - << 'PY'
-          import os, requests
-          bot = os.environ['BOT_TOKEN']
-          chat = os.environ['CHAT_ID']
+          import os, requests, sys
+          bot = os.environ.get('BOT_TOKEN', '').strip()
+          chat = os.environ.get('CHAT_ID', '').strip()
+          if not bot or not chat:
+              print("Telegram secrets not configured; skipping.")
+              sys.exit(0)
           topic = os.environ.get('TOPIC_ID')
           apk_path = os.environ['APK_PATH']
           apk_name = os.environ['APK_NAME']
@@ -313,7 +315,7 @@ jobs:
         continue-on-error: true
   
       - name: Publish Signed Release APK to Private R2
-        if: ${{ secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' }}
+        if: ${{ vars.R2_BUCKET != '' }}
         shell: bash
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
@@ -327,7 +329,7 @@ jobs:
 
   finalizeEarlyAccess:
     name: Finalize Build and Enforce R2 Retention
-    if: ${{ secrets.R2_ACCESS_KEY_ID != '' && secrets.R2_SECRET_ACCESS_KEY != '' }}
+    if: ${{ vars.R2_BUCKET != '' }}
     runs-on: ubuntu-latest
     needs: build
     steps:
@@ -343,7 +345,7 @@ jobs:
 
   notifyDiscord:
     name: Announce complete Early Access build
-    if: ${{ secrets.DISCORD_BOT_TOKEN != '' && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]' }}
+    if: ${{ vars.DISCORD_CHANNEL_ID != '' && github.actor != 'dependabot[bot]' && github.actor != 'renovate[bot]' }}
     runs-on: ubuntu-latest
     needs: finalizeEarlyAccess
     steps:
