@@ -113,6 +113,8 @@ import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.graphics.shapes.toPath
@@ -177,6 +179,7 @@ import com.noescape.nekodeck.ui.theme.PlayerDarkAccent
 import com.noescape.nekodeck.ui.theme.PlayerBackgroundColorUtils
 import com.noescape.nekodeck.ui.theme.PlayerSliderColors
 import com.noescape.nekodeck.ui.theme.SonoraSpacing
+import kotlinx.coroutines.launch
 import com.noescape.nekodeck.ui.utils.ShowMediaInfo
 import com.noescape.nekodeck.ui.utils.highRes
 import com.noescape.nekodeck.utils.makeTimeString
@@ -2978,11 +2981,18 @@ internal fun V8TransportControls(
     useCircularPlayButton: Boolean = false,
 ) {
     val haptic = LocalHapticFeedback.current
+    val reducedMotion = LocalAnimationsDisabled.current
+    val playInteractionSource = remember { MutableInteractionSource() }
+    val isPlayPressed by playInteractionSource.collectIsPressedAsState()
+    val playScale by animateFloatAsState(
+        targetValue = if (isPlayPressed) 0.92f else 1f,
+        animationSpec = if (reducedMotion) snap() else colorOsOpenSpring(),
+        label = "v8PlayPressScale",
+    )
     val playShape =
         if (useCircularPlayButton) {
             CircleShape
         } else {
-            val reducedMotion = LocalAnimationsDisabled.current
             val corner by animateDpAsState(
                 targetValue = if (isPlaying) 25.dp else 40.dp,
                 animationSpec = if (reducedMotion) snap() else colorOsOpenSpring(),
@@ -3003,6 +3013,7 @@ internal fun V8TransportControls(
             enabled = canSkipPrevious,
             touchSize = 64.dp,
             iconSize = if (useCircularPlayButton) 36.dp else 44.dp,
+            nudgeDirection = -1f,
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onPreviousClick()
@@ -3014,9 +3025,16 @@ internal fun V8TransportControls(
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onPlayPauseClick()
             },
+            interactionSource = playInteractionSource,
             shape = playShape,
             color = foreground,
-            modifier = Modifier.size(72.dp).nekodeckGlassRim(playShape, intensity = 0.55f),
+            modifier =
+                Modifier
+                    .size(72.dp)
+                    .graphicsLayer {
+                        scaleX = playScale
+                        scaleY = playScale
+                    }.nekodeckGlassRim(playShape, intensity = 0.55f),
         ) {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -3027,24 +3045,30 @@ internal fun V8TransportControls(
                         modifier = Modifier.size(44.dp),
                         color = PlayerDarkAccent,
                     )
-                } else {
+                } else if (playbackState == STATE_ENDED) {
                     Icon(
-                        painter =
-                            painterResource(
-                                when {
-                                    playbackState == STATE_ENDED -> R.drawable.replay
-                                    isPlaying -> R.drawable.pause
-                                    else -> R.drawable.play
-                                },
-                            ),
-                        contentDescription =
-                            if (isPlaying) {
-                                stringResource(R.string.widget_pause)
-                            } else {
-                                stringResource(R.string.play)
-                            },
+                        painter = painterResource(R.drawable.replay),
+                        contentDescription = stringResource(R.string.play),
                         tint = PlayerDarkAccent,
                         modifier = Modifier.size(44.dp),
+                    )
+                } else {
+                    val morphProgress by animateFloatAsState(
+                        targetValue = if (isPlaying) 1f else 0f,
+                        animationSpec = if (reducedMotion) snap() else colorOsOpenSpring(),
+                        label = "v8PlayPauseMorph",
+                    )
+                    val contentDesc =
+                        if (isPlaying) {
+                            stringResource(R.string.widget_pause)
+                        } else {
+                            stringResource(R.string.play)
+                        }
+                    V8MorphingPlayPauseGlyph(
+                        progress = morphProgress,
+                        color = PlayerDarkAccent,
+                        contentDescription = contentDesc,
+                        modifier = Modifier.size(32.dp),
                     )
                 }
             }
@@ -3057,11 +3081,50 @@ internal fun V8TransportControls(
             enabled = canSkipNext,
             touchSize = 64.dp,
             iconSize = if (useCircularPlayButton) 36.dp else 44.dp,
+            nudgeDirection = 1f,
             onClick = {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                 onNextClick()
             },
         )
+    }
+}
+
+@Composable
+private fun V8MorphingPlayPauseGlyph(
+    progress: Float,
+    color: Color,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+) {
+    val path = remember { androidx.compose.ui.graphics.Path() }
+    androidx.compose.foundation.Canvas(
+        modifier =
+            modifier.semantics {
+                this.contentDescription = contentDescription
+            },
+    ) {
+        val w = size.width
+        val h = size.height
+        val t = progress.coerceIn(0f, 1f)
+        fun lerp(a: Float, b: Float): Float = a + (b - a) * t
+
+        path.reset()
+        // Left bar / left half of play triangle
+        path.moveTo(w * lerp(0.24f, 0.20f), h * lerp(0.14f, 0.16f))
+        path.lineTo(w * lerp(0.55f, 0.40f), h * lerp(0.32f, 0.16f))
+        path.lineTo(w * lerp(0.55f, 0.40f), h * lerp(0.68f, 0.84f))
+        path.lineTo(w * lerp(0.24f, 0.20f), h * lerp(0.86f, 0.84f))
+        path.close()
+
+        // Right bar / right half of play triangle
+        path.moveTo(w * lerp(0.55f, 0.60f), h * lerp(0.32f, 0.16f))
+        path.lineTo(w * lerp(0.86f, 0.80f), h * lerp(0.50f, 0.16f))
+        path.lineTo(w * lerp(0.86f, 0.80f), h * lerp(0.50f, 0.84f))
+        path.lineTo(w * lerp(0.55f, 0.60f), h * lerp(0.68f, 0.84f))
+        path.close()
+
+        drawPath(path = path, color = color)
     }
 }
 
@@ -3074,9 +3137,29 @@ private fun V8TransportButton(
     touchSize: androidx.compose.ui.unit.Dp,
     iconSize: androidx.compose.ui.unit.Dp,
     onClick: () -> Unit,
+    nudgeDirection: Float = 0f,
 ) {
+    val reducedMotion = LocalAnimationsDisabled.current
+    val scope = rememberCoroutineScope()
+    val nudgeDp = remember { Animatable(0f) }
+
     Surface(
-        onClick = onClick,
+        onClick = {
+            if (!reducedMotion && nudgeDirection != 0f) {
+                scope.launch {
+                    nudgeDp.snapTo(0f)
+                    nudgeDp.animateTo(
+                        targetValue = nudgeDirection * 6f,
+                        animationSpec = spring(dampingRatio = 0.6f, stiffness = 700f),
+                    )
+                    nudgeDp.animateTo(
+                        targetValue = 0f,
+                        animationSpec = colorOsOpenSpring(),
+                    )
+                }
+            }
+            onClick()
+        },
         enabled = enabled,
         shape = CircleShape,
         color = Color.Transparent,
@@ -3090,7 +3173,12 @@ private fun V8TransportButton(
                 painter = painterResource(iconRes),
                 contentDescription = contentDescription,
                 tint = foreground.copy(alpha = if (enabled) 1f else 0.4f),
-                modifier = Modifier.size(iconSize),
+                modifier =
+                    Modifier
+                        .size(iconSize)
+                        .graphicsLayer {
+                            translationX = nudgeDp.value.dp.toPx()
+                        },
             )
         }
     }
