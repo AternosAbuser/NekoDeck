@@ -63,6 +63,7 @@ import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.Velocity
@@ -76,6 +77,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.noescape.nekodeck.LocalAnimationsDisabled
+import com.noescape.nekodeck.ui.theme.SonoraMotion
 import com.noescape.nekodeck.constants.BottomSheetAnimationSpec
 import com.noescape.nekodeck.constants.BottomSheetSoftAnimationSpec
 import com.noescape.nekodeck.constants.ColorOsContentRevealProgress
@@ -209,6 +211,7 @@ class BottomSheetState(
     private val animatable: Animatable<Dp, AnimationVector1D>,
     private val onAnchorChanged: (Int) -> Unit,
     private val animationsDisabled: Boolean,
+    private val density: Density,
     collapsedBound: Dp,
     initialAnchor: Int = DISMISSED_ANCHOR,
     internal val playerMotion: Boolean = false,
@@ -315,28 +318,22 @@ class BottomSheetState(
         onAnchorChanged(anchor)
     }
 
-    fun collapse(animationSpec: AnimationSpec<Dp>) {
+    fun collapse(animationSpec: AnimationSpec<Dp>, initialVelocity: Dp = 0.dp) {
         updateAnchor(COLLAPSED_ANCHOR)
-        lastAnimationSpec = animationSpec
+        val spec = if (animationsDisabled) snap() else animationSpec
+        lastAnimationSpec = spec
         coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            animatable.animateTo(targetCollapsedBound, animationSpec)
+            animatable.animateTo(targetCollapsedBound, spec, initialVelocity = initialVelocity)
         }
     }
 
-    fun expand(animationSpec: AnimationSpec<Dp>) {
+    fun expand(animationSpec: AnimationSpec<Dp>, initialVelocity: Dp = 0.dp) {
         updateAnchor(EXPANDED_ANCHOR)
-        lastAnimationSpec = animationSpec
+        val spec = if (animationsDisabled) snap() else animationSpec
+        lastAnimationSpec = spec
         coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            animatable.animateTo(animatable.upperBound!!, animationSpec)
+            animatable.animateTo(animatable.upperBound!!, spec, initialVelocity = initialVelocity)
         }
-    }
-
-    private fun collapse() {
-        collapse(settleSpec(opening = false, soft = false))
-    }
-
-    private fun expand() {
-        expand(settleSpec(opening = true, soft = false))
     }
 
     fun collapseSoft() {
@@ -347,12 +344,15 @@ class BottomSheetState(
         expand(settleSpec(opening = true, soft = true))
     }
 
-    fun dismiss() {
+    fun dismiss(initialVelocity: Dp = 0.dp) {
+        dismiss(if (animationsDisabled) snap() else BottomSheetAnimationSpec, initialVelocity)
+    }
+
+    private fun dismiss(animationSpec: AnimationSpec<Dp>, initialVelocity: Dp) {
         updateAnchor(DISMISSED_ANCHOR)
-        val spec = if (animationsDisabled) snap() else BottomSheetAnimationSpec
-        lastAnimationSpec = spec
+        lastAnimationSpec = animationSpec
         coroutineScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            animatable.animateTo(animatable.lowerBound!!, spec)
+            animatable.animateTo(animatable.lowerBound!!, animationSpec, initialVelocity = initialVelocity)
         }
     }
 
@@ -374,14 +374,16 @@ class BottomSheetState(
         velocity: Float,
         onDismiss: (() -> Unit)?,
     ) {
+        val initialVelocity = with(density) { velocity.toDp() }
+        val spec: AnimationSpec<Dp> = if (animationsDisabled) snap() else SonoraMotion.sheetSpring()
         if (velocity > 250) {
-            expand()
+            expand(spec, initialVelocity)
         } else if (velocity < -250) {
             if (value < collapsedBound && onDismiss != null) {
-                dismiss()
+                dismiss(spec, initialVelocity)
                 onDismiss.invoke()
             } else {
-                collapse()
+                collapse(spec, initialVelocity)
             }
         } else {
             val l0 = dismissedBound
@@ -392,19 +394,19 @@ class BottomSheetState(
             when (value) {
                 in l0..l1 -> {
                     if (onDismiss != null) {
-                        dismiss()
+                        dismiss(spec, initialVelocity)
                         onDismiss.invoke()
                     } else {
-                        collapse()
+                        collapse(spec, initialVelocity)
                     }
                 }
 
                 in l1..l2 -> {
-                    collapse()
+                    collapse(spec, initialVelocity)
                 }
 
                 in l2..l3 -> {
-                    expand()
+                    expand(spec, initialVelocity)
                 }
 
                 else -> {
@@ -519,6 +521,7 @@ fun rememberBottomSheetState(
                 coroutineScope = coroutineScope,
                 animatable = animatable,
                 animationsDisabled = animationsDisabled,
+                density = density,
                 collapsedBound = collapsedBound.coerceIn(lowerBound, expandedBound),
                 initialAnchor = previousAnchor,
                 playerMotion = playerMotion,

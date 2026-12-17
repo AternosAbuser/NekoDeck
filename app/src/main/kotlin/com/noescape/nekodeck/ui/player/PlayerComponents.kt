@@ -2233,6 +2233,8 @@ fun V8PlayerContent(
     onVolumeChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
     landscape: Boolean = false,
+    coverBoundsModifier: Modifier = Modifier,
+    hideCover: () -> Boolean = { false },
 ) {
     val foreground = Color.White
     val secondaryForeground = foreground.copy(alpha = 0.72f)
@@ -2314,6 +2316,9 @@ fun V8PlayerContent(
             onSliderValueChangeFinished = onSliderValueChangeFinished,
             onVolumeChange = onVolumeChange,
             modifier = glassCardModifier,
+            coverBoundsModifier = coverBoundsModifier,
+            hideCover = hideCover,
+            isSheetExpanded = { state.isExpanded },
         )
     } else {
         V8PortraitContent(
@@ -2356,6 +2361,9 @@ fun V8PlayerContent(
             onSliderValueChangeFinished = onSliderValueChangeFinished,
             onVolumeChange = onVolumeChange,
             modifier = glassCardModifier,
+            coverBoundsModifier = coverBoundsModifier,
+            hideCover = hideCover,
+            isSheetExpanded = { state.isExpanded },
         )
     }
 }
@@ -2394,6 +2402,9 @@ private fun V8PortraitContent(
     onTitleClick: () -> Unit,
     onArtistClick: (artistId: String) -> Unit,
     modifier: Modifier = Modifier,
+    coverBoundsModifier: Modifier,
+    hideCover: () -> Boolean,
+    isSheetExpanded: () -> Boolean,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val contentPadding = v8PlayerGutter(maxWidth)
@@ -2430,6 +2441,9 @@ private fun V8PortraitContent(
                     canvasFallbackUrl = canvasFallbackUrl,
                     isPlaying = isPlaying,
                     size = minOf(maxWidth, maxHeight),
+                    boundsModifier = coverBoundsModifier,
+                    hideCover = hideCover,
+                    isSheetExpanded = isSheetExpanded,
                 )
             }
 
@@ -2524,6 +2538,9 @@ private fun V8LandscapeContent(
     onTitleClick: () -> Unit,
     onArtistClick: (artistId: String) -> Unit,
     modifier: Modifier = Modifier,
+    coverBoundsModifier: Modifier,
+    hideCover: () -> Boolean,
+    isSheetExpanded: () -> Boolean,
 ) {
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val horizontalPadding = v8PlayerGutter(maxWidth)
@@ -2548,6 +2565,9 @@ private fun V8LandscapeContent(
                 canvasFallbackUrl = canvasFallbackUrl,
                 isPlaying = isPlaying,
                 size = artworkSize,
+                boundsModifier = coverBoundsModifier,
+                hideCover = hideCover,
+                isSheetExpanded = isSheetExpanded,
             )
 
             LandscapePlayerControls(
@@ -2671,12 +2691,15 @@ private fun V8Artwork(
     canvasFallbackUrl: String?,
     isPlaying: Boolean,
     size: androidx.compose.ui.unit.Dp,
+    boundsModifier: Modifier,
+    hideCover: () -> Boolean,
+    isSheetExpanded: () -> Boolean,
 ) {
     val artworkRequest = rememberOfflineArtworkImageRequest(artworkUrl)
-    val artworkShape = remember { NekoDeckContinuousShape(28.dp) }
+    val artworkShape = remember { NekoDeckContinuousShape(FullSharedCoverRadius) }
     val reducedMotion = LocalAnimationsDisabled.current
     val coverScale by animateFloatAsState(
-        targetValue = if (isPlaying) 1f else 0.88f,
+        targetValue = if (isPlaying || !isSheetExpanded()) 1f else 0.88f,
         animationSpec = if (reducedMotion) snap() else com.noescape.nekodeck.ui.theme.SonoraMotion.coverSpring(),
         label = "v8CoverScale",
     )
@@ -2685,38 +2708,42 @@ private fun V8Artwork(
         animationSpec = if (reducedMotion) snap() else com.noescape.nekodeck.ui.theme.SonoraMotion.coverSpring(),
         label = "v8CoverShadow",
     )
-    Box(
-        modifier =
-            Modifier
-                .size(size)
-                .graphicsLayer {
-                    scaleX = coverScale
-                    scaleY = coverScale
-                }.shadow(
-                    elevation = shadowElevation,
-                    shape = artworkShape,
-                    ambientColor = Color.Black.copy(alpha = 0.45f),
-                    spotColor = Color.Black.copy(alpha = 0.45f),
-                ).clip(artworkShape)
-                .background(Color.White.copy(alpha = 0.08f))
-                .nekodeckGlassRim(artworkShape),
-    ) {
-        AsyncImage(
-            model = artworkRequest,
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier.fillMaxSize(),
-        )
-
-        if (!canvasPrimaryUrl.isNullOrBlank() || !canvasFallbackUrl.isNullOrBlank()) {
-            CanvasArtworkPlayer(
-                source = canvasSource,
-                primaryUrl = canvasPrimaryUrl,
-                fallbackUrl = canvasFallbackUrl,
-                isPlaying = isPlaying,
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+    Box(modifier = Modifier.size(size).then(boundsModifier)) {
+        Box(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        val scale = if (isSheetExpanded()) coverScale else 1f
+                        scaleX = scale
+                        scaleY = scale
+                        alpha = if (hideCover()) 0f else 1f
+                    }.shadow(
+                        elevation = shadowElevation,
+                        shape = artworkShape,
+                        ambientColor = Color.Black.copy(alpha = 0.45f),
+                        spotColor = Color.Black.copy(alpha = 0.45f),
+                    ).clip(artworkShape)
+                    .background(Color.White.copy(alpha = 0.08f))
+                    .nekodeckGlassRim(artworkShape),
+        ) {
+            AsyncImage(
+                model = artworkRequest,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize(),
             )
+
+            if (!canvasPrimaryUrl.isNullOrBlank() || !canvasFallbackUrl.isNullOrBlank()) {
+                CanvasArtworkPlayer(
+                    source = canvasSource,
+                    primaryUrl = canvasPrimaryUrl,
+                    fallbackUrl = canvasFallbackUrl,
+                    isPlaying = isPlaying,
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_ZOOM,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
         }
     }
 }

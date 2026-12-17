@@ -369,12 +369,15 @@ private fun MiniPlayerArtwork(
     colors: MiniPlayerContentColors,
     modifier: Modifier = Modifier,
 ) {
-    val artworkShape = remember { NekoDeckContinuousShape(14.dp) }
+    val coverTransition = LocalPlayerCoverTransition.current
+    val coverRadius = if (coverTransition != null) MiniSharedCoverRadius else 14.dp
+    val artworkShape = remember(coverRadius) { NekoDeckContinuousShape(coverRadius) }
     Box(
         contentAlignment = Alignment.Center,
         modifier =
             modifier
                 .size(48.dp)
+                .then(coverTransition?.miniArtworkModifier ?: Modifier)
                 .clip(artworkShape)
                 .background(colors.artworkContainer, artworkShape)
                 .nekodeckGlassRim(shape = artworkShape, width = 1.dp, intensity = 0.9f),

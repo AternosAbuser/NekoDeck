@@ -30,6 +30,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -67,6 +68,10 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.State
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -91,9 +96,18 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.geometry.isSpecified
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
@@ -109,7 +123,12 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -117,6 +136,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.util.lerp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -134,6 +155,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
 import androidx.palette.graphics.Palette
 import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
+import coil3.compose.rememberAsyncImagePainter
 import coil3.imageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
@@ -1016,6 +1039,13 @@ fun BottomSheetPlayer(
         }
     }
 
+    val coverTransition =
+        if (playerDesignStyle == PlayerDesignStyle.V8 && !reduceMotion) {
+            rememberPlayerCoverTransition(state, mediaMetadata?.id, playerSwapState.displayUrl)
+        } else {
+            null
+        }
+
     val focusRequester = remember { FocusRequester() }
 
     LaunchedEffect(state.isExpanded) {
@@ -1126,14 +1156,16 @@ fun BottomSheetPlayer(
         },
         backHandlerEnabled = false,
         collapsedContent = {
-            MiniPlayer(
-                position = position,
-                duration = duration,
-                hazeState = hazeState,
-                pureBlack = pureBlack,
-                navigationProximityProvider = navigationProximityProvider,
-                navigationBarMode = navigationBarMode,
-            )
+            CompositionLocalProvider(LocalPlayerCoverTransition provides coverTransition) {
+                MiniPlayer(
+                    position = position,
+                    duration = duration,
+                    hazeState = hazeState,
+                    pureBlack = pureBlack,
+                    navigationProximityProvider = navigationProximityProvider,
+                    navigationBarMode = navigationBarMode,
+                )
+            }
         },
     ) {
         val onSliderValueChange: (Long) -> Unit = {
@@ -1418,6 +1450,8 @@ fun BottomSheetPlayer(
                                 onSliderValueChange = onSliderValueChange,
                                 onSliderValueChangeFinished = onSliderValueChangeFinished,
                                 onVolumeChange = onPlayerVolumeChange,
+                                coverBoundsModifier = coverTransition?.fullArtworkBounds ?: Modifier,
+                                hideCover = coverTransition?.hideArtwork ?: { false },
                                 landscape = true,
                                 modifier =
                                     Modifier
@@ -1714,6 +1748,8 @@ fun BottomSheetPlayer(
                                 onSliderValueChange = onSliderValueChange,
                                 onSliderValueChangeFinished = onSliderValueChangeFinished,
                                 onVolumeChange = onPlayerVolumeChange,
+                                coverBoundsModifier = coverTransition?.fullArtworkBounds ?: Modifier,
+                                hideCover = coverTransition?.hideArtwork ?: { false },
                                 modifier =
                                     Modifier
                                         .fillMaxSize()
@@ -1951,6 +1987,10 @@ fun BottomSheetPlayer(
         }
     }
 
+    if (coverTransition != null) {
+        PlayerCoverOverlay(coverTransition)
+    }
+
     val activePlaybackError = playbackError
     val isRecoveryDestination =
         currentRoute?.startsWith(LOGIN_ROUTE) == true || currentRoute == "settings/account"
@@ -1968,6 +2008,125 @@ fun BottomSheetPlayer(
             onClose = dismissPlaybackError,
             onLogin = loginClick,
         )
+    }
+}
+
+
+internal val MiniSharedCoverRadius = 10.dp
+internal val FullSharedCoverRadius = 28.dp
+internal val LocalPlayerCoverTransition = compositionLocalOf<PlayerCoverTransition?> { null }
+
+@Stable
+internal class PlayerCoverTransition(
+    private val sheet: BottomSheetState,
+    private val density: Density,
+    private val imageState: State<AsyncImagePainter.State>,
+) {
+    private var miniBounds by mutableStateOf<Rect?>(null)
+    // The full cover is measured before its own paused scale, but inside the sheet's entrance scale.
+    private var fullCover by mutableStateOf<FullCover?>(null)
+    private var hostBounds by mutableStateOf<Rect?>(null)
+
+    private data class FullCover(val bounds: Rect, val parentScale: Float)
+
+    private fun sheetOffsetPx(at: androidx.compose.ui.unit.Dp) =
+        with(density) { (sheet.expandedBound - at).roundToPx().coerceAtLeast(0).toFloat() }
+
+    private fun LayoutCoordinates.coverBounds(): Rect {
+        // At either end the cover is visible. During travel it can be clipped by the viewport.
+        val visible = boundsInRoot()
+        val root = findRootCoordinates()
+        val unclipped = root.localBoundingBoxOf(this, clipBounds = false)
+        return if (visible == unclipped) visible else unclipped
+    }
+
+    val hideArtwork: () -> Boolean = { canDrawOverlay() }
+
+    val miniArtworkModifier = Modifier
+        .onGloballyPositioned { coordinates ->
+            val bounds = coordinates.coverBounds()
+            if (!bounds.isEmpty) {
+                miniBounds = bounds.translate(0f, sheetOffsetPx(sheet.collapsedBound) - sheetOffsetPx(sheet.value))
+            }
+        }.graphicsLayer { alpha = if (canDrawOverlay()) 0f else 1f }
+
+    val fullArtworkBounds = Modifier.onGloballyPositioned { coordinates ->
+        val bounds = coordinates.coverBounds()
+        val measuredWidth = coordinates.size.width
+        if (!bounds.isEmpty && measuredWidth > 0) {
+            fullCover = FullCover(
+                bounds.translate(0f, -sheetOffsetPx(sheet.value)),
+                bounds.width / measuredWidth,
+            )
+        }
+    }
+
+    val overlayBounds = Modifier.onGloballyPositioned { hostBounds = it.boundsInRoot() }
+
+    private fun canDrawOverlay(): Boolean =
+        sheet.motionProgress > 0.001f && sheet.motionProgress < 0.999f &&
+            miniBounds != null && fullCover != null && hostBounds?.isEmpty == false &&
+            imageState.value is AsyncImagePainter.State.Success
+
+    fun frame(): CoverFrame? {
+        if (!canDrawOverlay()) return null
+        val start = miniBounds ?: return null
+        val cover = fullCover ?: return null
+        val host = hostBounds ?: return null
+        val painter = (imageState.value as? AsyncImagePainter.State.Success)?.painter ?: return null
+        val progress = sheet.motionProgress
+        // The expanded content scales around its bottom center in BottomSheet.
+        val pivot = Offset(host.center.x, host.bottom)
+        val topLeft = pivot + (cover.bounds.topLeft - pivot) / cover.parentScale
+        val bottomRight = pivot + (cover.bounds.bottomRight - pivot) / cover.parentScale
+        val bounds = Rect(
+            lerp(start.left, topLeft.x, progress) - host.left,
+            lerp(start.top, topLeft.y, progress) - host.top,
+            lerp(start.right, bottomRight.x, progress) - host.left,
+            lerp(start.bottom, bottomRight.y, progress) - host.top,
+        )
+        val radius = with(density) { lerp(MiniSharedCoverRadius.toPx(), FullSharedCoverRadius.toPx(), progress) }
+        return CoverFrame(bounds, radius, painter)
+    }
+}
+
+internal data class CoverFrame(val bounds: Rect, val radius: Float, val painter: Painter)
+
+@Composable
+private fun rememberPlayerCoverTransition(
+    sheet: BottomSheetState,
+    mediaId: String?,
+    artworkUrl: String?,
+): PlayerCoverTransition {
+    val density = LocalDensity.current
+    val request = rememberOfflineArtworkImageRequest(artworkUrl, V8BackdropArtworkSizePx)
+    return key(mediaId, request) {
+        val image = rememberAsyncImagePainter(model = request, contentScale = ContentScale.Crop)
+        val imageState = image.state.collectAsState()
+        remember(sheet, density, imageState) { PlayerCoverTransition(sheet, density, imageState) }
+    }
+}
+
+@Composable
+private fun PlayerCoverOverlay(transition: PlayerCoverTransition) {
+    Canvas(Modifier.fillMaxSize().then(transition.overlayBounds)) {
+        val frame = transition.frame() ?: return@Canvas
+        val bounds = frame.bounds
+        val painter = frame.painter
+        val source = painter.intrinsicSize
+        val destination =
+            if (source.isSpecified && !source.isEmpty()) {
+                val scale = ContentScale.Crop.computeScaleFactor(source, bounds.size)
+                Size(source.width * scale.scaleX, source.height * scale.scaleY)
+            } else {
+                bounds.size
+            }
+        val clipping = Path().apply { addRoundRect(RoundRect(bounds, CornerRadius(frame.radius))) }
+        clipPath(clipping) {
+            translate(bounds.center.x - destination.width / 2f, bounds.center.y - destination.height / 2f) {
+                with(painter) { draw(destination) }
+            }
+        }
     }
 }
 
