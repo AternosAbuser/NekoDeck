@@ -221,4 +221,95 @@ class NekoTasteSteerTest {
             updated.map { it.mediaId },
         )
     }
+
+    @Test
+    fun romanizedTitleWithoutLyricsOrLearnedArtistIsUnknownNeverLatin() {
+        val detected =
+            SteerLanguageDetector.detectSongLanguage(
+                title = "Same Beef",
+                lyrics = null,
+                artistIds = listOf("UC_sidhu"),
+                learnedArtistLanguages = emptyMap(),
+            )
+        assertEquals(SteerLanguageDetector.UNKNOWN, detected)
+        assertEquals("Unknown", SteerLanguageDetector.displayLabel(detected))
+        assertEquals("Unknown", SteerLanguageDetector.displayLabel("latin"))
+    }
+
+    @Test
+    fun sameBeefByArtistLearnedAsPunjabiDetectsPunjabi() {
+        val detected =
+            SteerLanguageDetector.detectSongLanguage(
+                title = "Same Beef",
+                lyrics = null,
+                artistIds = listOf("UC_sidhu"),
+                learnedArtistLanguages = mapOf("UC_sidhu" to "punjabi"),
+            )
+        assertEquals("punjabi", detected)
+    }
+
+    @Test
+    fun romanizedLyricsWithPunjabiWordsDetectPunjabiAndHindiDetectHindi() {
+        val punjabiLyrics =
+            """
+            [00:10.00] Jatt da muqabla dass mainu kithe hai
+            [00:15.00] Yaar mere pind de, kudi sohni nakhre ni
+            """.trimIndent()
+        assertEquals(
+            "punjabi",
+            SteerLanguageDetector.detectSongLanguage(
+                title = "Brown Munde",
+                lyrics = punjabiLyrics,
+            ),
+        )
+
+        val hindiLyrics =
+            """
+            Dil mera pyaar tera hai, tujhe yaad karta hoon zindagi bhar
+            """.trimIndent()
+        assertEquals(
+            "hindi",
+            SteerLanguageDetector.detectSongLanguage(
+                title = "Tum Hi Ho",
+                lyrics = hindiLyrics,
+            ),
+        )
+    }
+
+    @Test
+    fun englishDetectedOnlyWhenLyricsAreClearlyEnglish() {
+        val clearEnglishLyrics =
+            "I am in the dark and you know that I miss you all the time when we are apart"
+        assertEquals(
+            "english",
+            SteerLanguageDetector.detectSongLanguage(
+                title = "Midnight Echoes",
+                lyrics = clearEnglishLyrics,
+            ),
+        )
+
+        // Short/ambiguous Latin text or title-only must stay unknown
+        assertEquals(
+            SteerLanguageDetector.UNKNOWN,
+            SteerLanguageDetector.detectSongLanguage(
+                title = "Midnight Echoes",
+                lyrics = "Midnight echoes fading away",
+            ),
+        )
+    }
+
+    @Test
+    fun languageLockFallsBackToRelatedArtistsWhenLanguageIsUnknown() {
+        val steer =
+            SteerPresets.fromChip(
+                preset = SteerChipPreset.LANGUAGE_LOCK,
+                currentSongTitle = "Same Beef",
+                currentSongLyrics = null,
+                currentArtistIds = listOf("UC_unknown"),
+                learnedArtistLanguages = emptyMap(),
+            )
+        assertEquals(null, steer.languageFilter)
+        assertTrue(steer.relatedArtistsFallback)
+        assertEquals("Similar artists", steer.label)
+    }
 }

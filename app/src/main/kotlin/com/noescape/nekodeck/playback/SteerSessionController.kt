@@ -50,6 +50,12 @@ class SteerSessionController(
             }
     }
 
+    fun updateActiveSteer(profile: SteerProfile) {
+        if (_activeSteer.value != null) {
+            _activeSteer.value = profile
+        }
+    }
+
     fun clearSteer(
         scope: CoroutineScope,
         onRefillNormal: suspend () -> Unit,

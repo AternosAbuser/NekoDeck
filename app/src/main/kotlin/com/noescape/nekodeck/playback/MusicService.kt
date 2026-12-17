@@ -4577,16 +4577,64 @@ class MusicService :
                             },
                     )
                 }
+            val effectiveProfile =
+                withContext(Dispatchers.IO) {
+                    if (activeProfile.id.startsWith("chip_language_") &&
+                        seedSong != null &&
+                        metadataSnapshot != null &&
+                        !metadataSnapshot.isPodcast
+                    ) {
+                        val cachedEntity = runCatching { database.getLyricsById(seedSong.id) }.getOrNull()
+                        val cachedText =
+                            cachedEntity
+                                ?.takeIf {
+                                    !it.hasTranslationSource() &&
+                                        it.lyrics.isNotBlank() &&
+                                        it.lyrics != com.noescape.nekodeck.db.entities.LyricsEntity.LYRICS_NOT_FOUND
+                                }?.lyrics
+                        val currentLyrics =
+                            cachedText ?: runCatching {
+                                kotlinx.coroutines.withTimeoutOrNull(3_000L) {
+                                    lyricsHelper.getLyrics(metadataSnapshot)
+                                }
+                            }.getOrNull()?.also { fetched ->
+                                if (fetched.isNotBlank() &&
+                                    fetched != com.noescape.nekodeck.db.entities.LyricsEntity.LYRICS_NOT_FOUND
+                                ) {
+                                    database.query {
+                                        insertLyricsIfAbsent(
+                                            id = seedSong.id,
+                                            lyrics = fetched,
+                                        )
+                                    }
+                                }
+                            }
+                        val resolved =
+                            com.noescape.nekodeck.ml.SteerPresets.fromChip(
+                                preset = com.noescape.nekodeck.ml.SteerChipPreset.LANGUAGE_LOCK,
+                                currentSongTitle = seedSong.song.title,
+                                currentSongLyrics = currentLyrics,
+                                currentArtistIds = seedSong.artists.map { it.id },
+                                learnedArtistLanguages = nekoTasteEngine.learnedArtistLanguages(),
+                            )
+                        if (resolved != activeProfile) {
+                            steerController.updateActiveSteer(resolved)
+                        }
+                        resolved
+                    } else {
+                        activeProfile
+                    }
+                }
             val steeredSongs =
                 withContext(Dispatchers.IO) {
                     nekoTasteEngine.generateSteeredQueue(
-                        steer = activeProfile,
+                        steer = effectiveProfile,
                         seedSong = seedSong,
                         limit = 18,
                     )
                 }
             if (generation != infiniteQueueGeneration ||
-                steerController.activeSteer.value?.id != activeProfile.id ||
+                steerController.activeSteer.value?.id != effectiveProfile.id ||
                 isTogetherGuestSession()
             ) return@applySteer
             val currentId = player.currentMediaItem?.mediaId
@@ -4611,6 +4659,8 @@ class MusicService :
             }
         }
     }
+
+    fun learnedArtistLanguages(): Map<String, String> = nekoTasteEngine.learnedArtistLanguages()
 
     fun clearSteer() {
         ensureScopesActive()

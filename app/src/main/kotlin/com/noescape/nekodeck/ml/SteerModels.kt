@@ -39,6 +39,7 @@ data class SteerProfile(
     val excludeKeywords: List<String> = emptyList(),
     val moodSeedQueries: List<String> = emptyList(),
     val searchQueryHint: String? = null,
+    val relatedArtistsFallback: Boolean = false,
     val maxTracksRemaining: Int = DEFAULT_MAX_TRACKS,
     val sessionSkippedIds: Set<String> = emptySet(),
 ) {
@@ -53,6 +54,7 @@ data class SteerProfile(
                 excludeKeywords.isEmpty() &&
                 moodSeedQueries.isEmpty() &&
                 searchQueryHint == null &&
+                !relatedArtistsFallback &&
                 sessionSkippedIds.isEmpty()
 
     companion object {
@@ -66,6 +68,7 @@ object SteerPresets {
     fun fromChip(
         preset: SteerChipPreset,
         currentSongTitle: String? = null,
+        currentSongLyrics: String? = null,
         currentArtistIds: List<String> = emptyList(),
         learnedArtistLanguages: Map<String, String> = emptyMap(),
     ): SteerProfile =
@@ -97,21 +100,34 @@ object SteerPresets {
 
             SteerChipPreset.LANGUAGE_LOCK -> {
                 val detected =
-                    SteerLanguageDetector.detectFromTitleOrArtists(
+                    SteerLanguageDetector.detectSongLanguage(
                         title = currentSongTitle.orEmpty(),
+                        lyrics = currentSongLyrics,
                         artistIds = currentArtistIds,
                         learnedArtistLanguages = learnedArtistLanguages,
-                    ) ?: "punjabi"
-                val displayLang = detected.replaceFirstChar { it.uppercaseChar() }
-                SteerProfile(
-                    id = "chip_language_$detected",
-                    label = "Only $displayLang",
-                    source = SteerSource.CHIP,
-                    markovWeightMultiplier = 1.1f,
-                    diversityPenalty = 0.06f,
-                    languageFilter = detected,
-                    searchQueryHint = "$detected music",
-                )
+                    )
+                if (detected == SteerLanguageDetector.UNKNOWN) {
+                    SteerProfile(
+                        id = "chip_language_related",
+                        label = "Similar artists",
+                        source = SteerSource.CHIP,
+                        markovWeightMultiplier = 1.4f,
+                        diversityPenalty = 0.06f,
+                        languageFilter = null,
+                        relatedArtistsFallback = true,
+                    )
+                } else {
+                    val displayLang = SteerLanguageDetector.displayLabel(detected)
+                    SteerProfile(
+                        id = "chip_language_$detected",
+                        label = "Only $displayLang",
+                        source = SteerSource.CHIP,
+                        markovWeightMultiplier = 1.1f,
+                        diversityPenalty = 0.06f,
+                        languageFilter = detected,
+                        searchQueryHint = "$detected music",
+                    )
+                }
             }
 
             SteerChipPreset.SURPRISE_ME ->
@@ -143,6 +159,37 @@ object SteerPresets {
 }
 
 object SteerLanguageDetector {
+    const val UNKNOWN = "unknown"
+
+    private val WORD_REGEX = Regex("[a-zA-Z]+")
+    private val LRC_TAG_REGEX = Regex("\\[[^\\]]*\\]")
+
+    internal val PUNJABI_ROMANIZED_WORDS =
+        setOf("jatt", "kudi", "yaar", "mainu", "tenu", "ni", "ve", "pind", "gabru", "sohni", "munde", "jaan", "rabb")
+
+    internal val HINDI_ROMANIZED_WORDS =
+        setOf("dil", "pyaar", "tera", "mera", "hai", "mujhe", "tujhe", "zindagi", "yaad", "sanam")
+
+    private val ENGLISH_STOPWORDS =
+        setOf(
+            "the", "and", "you", "i", "to", "of", "in", "is", "it", "that",
+            "for", "with", "on", "my", "we", "are", "this", "but", "not", "what",
+            "all", "your", "from", "have", "be", "was", "me", "so", "just", "like",
+            "know", "she", "he", "they", "when", "out", "up", "no", "don", "can",
+            "will", "never", "been", "were", "there", "their", "would", "about",
+            "if", "at", "as", "by", "or", "an", "im", "dont", "cant", "youre", "ive",
+        )
+
+    fun displayLabel(language: String?): String =
+        if (language.isNullOrBlank() ||
+            language.equals(UNKNOWN, ignoreCase = true) ||
+            language.equals("latin", ignoreCase = true)
+        ) {
+            "Unknown"
+        } else {
+            language.trim().replaceFirstChar { it.uppercaseChar() }
+        }
+
     fun detectScriptLanguage(text: String): String? {
         if (text.isBlank()) return null
         var gurmukhi = 0
@@ -151,7 +198,6 @@ object SteerLanguageDetector {
         var japanese = 0
         var arabic = 0
         var cyrillic = 0
-        var latin = 0
         for (ch in text) {
             val code = ch.code
             when {
@@ -161,7 +207,6 @@ object SteerLanguageDetector {
                 code in 0x3040..0x30FF || code in 0x4E00..0x9FFF -> japanese++
                 code in 0x0600..0x06FF -> arabic++
                 code in 0x0400..0x04FF -> cyrillic++
-                ch.isLetter() && code < 0x0250 -> latin++
             }
         }
         return when {
@@ -171,43 +216,100 @@ object SteerLanguageDetector {
             japanese > 0 -> "japanese"
             arabic > 0 -> "arabic"
             cyrillic > 0 -> "russian"
-            latin > 0 -> "latin"
             else -> null
         }
     }
 
-    fun detectFromTitleOrArtists(
+    /**
+     * Detects language from song-level signals only:
+     * (a) script in cached/fetched lyrics or title (Gurmukhi, Devanagari, etc.)
+     * (b) romanized word lists on lyrics + title (weighted counts, >= 3 hits),
+     *     or clearly English lyrics.
+     * Never returns "latin"; returns null if neither signal is decisive.
+     */
+    fun detectFromSongText(
         title: String,
-        artistIds: List<String>,
-        learnedArtistLanguages: Map<String, String>,
+        lyrics: String? = null,
     ): String? {
-        val script = detectScriptLanguage(title)
-        if (script != null && script != "latin") return script
+        val cleanLyrics = lyrics?.let { LRC_TAG_REGEX.replace(it, " ") }?.trim().orEmpty()
+        // (a) Script check: lyrics first, then title
+        if (cleanLyrics.isNotEmpty()) {
+            detectScriptLanguage(cleanLyrics)?.let { return it }
+        }
+        detectScriptLanguage(title)?.let { return it }
+
+        // (b) Romanized word lists on lyrics + title (title weight 1.5f, lyrics weight 1.0f; need >= 3 hits)
+        val titleWords = WORD_REGEX.findAll(title.lowercase()).map { it.value }.toList()
+        val lyricsWords =
+            if (cleanLyrics.isNotEmpty()) {
+                WORD_REGEX.findAll(cleanLyrics.lowercase()).map { it.value }.toList()
+            } else {
+                emptyList()
+            }
+
+        val punjabiScore =
+            titleWords.count { it in PUNJABI_ROMANIZED_WORDS } * 1.5f +
+                lyricsWords.count { it in PUNJABI_ROMANIZED_WORDS } * 1.0f
+        val hindiScore =
+            titleWords.count { it in HINDI_ROMANIZED_WORDS } * 1.5f +
+                lyricsWords.count { it in HINDI_ROMANIZED_WORDS } * 1.0f
+
+        if (punjabiScore >= 3f && punjabiScore >= hindiScore) return "punjabi"
+        if (hindiScore >= 3f && hindiScore > punjabiScore) return "hindi"
+
+        // Clearly English lyrics check (only when lyrics are present and substantial)
+        if (lyricsWords.size >= 10) {
+            val englishHits = lyricsWords.count { it in ENGLISH_STOPWORDS }
+            val englishRatio = englishHits.toFloat() / lyricsWords.size.toFloat()
+            if (englishHits >= 5 && englishRatio >= 0.22f) {
+                return "english"
+            }
+        }
+        return null
+    }
+
+    /**
+     * Full priority chain:
+     * (a) lyrics + title script
+     * (b) romanized word lists / clearly English lyrics
+     * (c) per-artist learned language
+     * (d) "unknown" (never "latin")
+     */
+    fun detectSongLanguage(
+        title: String,
+        lyrics: String? = null,
+        artistIds: List<String> = emptyList(),
+        learnedArtistLanguages: Map<String, String> = emptyMap(),
+    ): String {
+        detectFromSongText(title = title, lyrics = lyrics)?.let { return it }
         for (artistId in artistIds) {
             val learned = learnedArtistLanguages[artistId]
-            if (!learned.isNullOrBlank() && learned != "latin") return learned
+            if (!learned.isNullOrBlank() &&
+                !learned.equals("latin", ignoreCase = true) &&
+                !learned.equals(UNKNOWN, ignoreCase = true)
+            ) {
+                return learned.lowercase()
+            }
         }
-        return script
+        return UNKNOWN
     }
 
     fun matchesLanguage(
         song: Song,
         targetLanguage: String,
         learnedArtistLanguages: Map<String, String>,
+        lyrics: String? = null,
     ): Boolean {
         val normalized = targetLanguage.trim().lowercase()
-        val script = detectScriptLanguage(song.song.title)
-        if (script == normalized) return true
-        if (normalized == "english" && script == "latin") {
-            val anyNonLatinArtist = song.artists.any { artist ->
-                val learned = learnedArtistLanguages[artist.id]
-                learned != null && learned != "latin" && learned != "english"
-            }
-            if (!anyNonLatinArtist) return true
-        }
-        return song.artists.any { artist ->
-            learnedArtistLanguages[artist.id]?.equals(normalized, ignoreCase = true) == true
-        }
+        if (normalized.isEmpty() || normalized == UNKNOWN || normalized == "latin") return false
+        val detected =
+            detectSongLanguage(
+                title = song.song.title,
+                lyrics = lyrics,
+                artistIds = song.artists.map { it.id },
+                learnedArtistLanguages = learnedArtistLanguages,
+            )
+        return detected.equals(normalized, ignoreCase = true)
     }
 }
 
@@ -262,6 +364,8 @@ internal object NekoTasteSteerScorer {
         isRecent: Boolean,
         lastFmTags: Set<String> = emptySet(),
         learnedLanguages: Map<String, String> = emptyMap(),
+        lyrics: String? = null,
+        relatedArtistIds: Set<String> = emptySet(),
     ): Float {
         if (steer.isNeutral) return 0f
 
@@ -313,12 +417,21 @@ internal object NekoTasteSteerScorer {
 
         val languageTerm =
             steer.languageFilter?.let { lang ->
-                if (SteerLanguageDetector.matchesLanguage(song, lang, learnedLanguages)) 0.35f else -0.40f
+                if (SteerLanguageDetector.matchesLanguage(song, lang, learnedLanguages, lyrics)) 0.35f else -0.40f
             } ?: 0f
+
+        val relatedArtistTerm =
+            if (steer.relatedArtistsFallback && relatedArtistIds.isNotEmpty() &&
+                song.artists.any { it.id in relatedArtistIds }
+            ) {
+                0.28f
+            } else {
+                0f
+            }
 
         val extraRecentPenalty = if (steer.noveltyBias > 0.4f && isRecent) 0.18f else 0f
 
-        return markovTerm + noveltyTerm + energyTerm + includeTerm - excludeTerm + languageTerm - extraRecentPenalty
+        return markovTerm + noveltyTerm + energyTerm + includeTerm - excludeTerm + languageTerm + relatedArtistTerm - extraRecentPenalty
     }
 
     fun rankCandidates(
@@ -332,6 +445,8 @@ internal object NekoTasteSteerScorer {
         ucbBySongId: Map<String, Float> = emptyMap(),
         lastFmTags: Map<String, Set<String>> = emptyMap(),
         learnedLanguages: Map<String, String> = emptyMap(),
+        lyricsBySongId: Map<String, String> = emptyMap(),
+        relatedArtistIds: Set<String> = emptySet(),
         limit: Int = 18,
     ): List<Song> {
         val activeSteer = steer?.takeUnless { it.isNeutral }
@@ -359,6 +474,8 @@ internal object NekoTasteSteerScorer {
                             isRecent = song.id in recentIds,
                             lastFmTags = lastFmTags[song.id].orEmpty(),
                             learnedLanguages = learnedLanguages,
+                            lyrics = lyricsBySongId[song.id],
+                            relatedArtistIds = relatedArtistIds,
                         )
                     }
                 song to (base + delta)

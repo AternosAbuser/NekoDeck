@@ -29,8 +29,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import com.noescape.nekodeck.db.MusicDatabase
 import com.noescape.nekodeck.db.entities.ArtistEntity
 import com.noescape.nekodeck.db.entities.EventWithSong
+import com.noescape.nekodeck.db.entities.LyricsEntity
 import com.noescape.nekodeck.db.entities.Song
 import moe.rukamori.archivetune.innertube.YouTube
+import moe.rukamori.archivetune.innertube.models.ArtistItem
 import moe.rukamori.archivetune.innertube.models.SongItem
 import moe.rukamori.archivetune.innertube.models.WatchEndpoint
 import com.noescape.nekodeck.models.toMediaMetadata
@@ -251,7 +253,8 @@ class NekoTasteEngine @Inject constructor(
 
         val windowCounts = FloatArray(ListeningWindow.entries.size)
         val artistStats = HashMap<String, ArtistStatsAccumulator>()
-        val artistLangCounts = HashMap<String, HashMap<String, Int>>()
+        val artistLangSongs = HashMap<String, HashMap<String, MutableSet<String>>>()
+        val cachedLyrics = loadCachedLyricsMap(events.map { it.song.id })
         val eraCounts = HashMap<String, Int>()
         var totalCompletion = 0f
         var completionSamples = 0
@@ -272,12 +275,18 @@ class NekoTasteEngine @Inject constructor(
             if (isEarlySkip) {
                 skipCounts[song.id] = (skipCounts[song.id] ?: 0) + 1
             } else {
-                val detectedLang = SteerLanguageDetector.detectScriptLanguage(song.title)
+                val detectedLang =
+                    SteerLanguageDetector.detectFromSongText(
+                        title = song.title,
+                        lyrics = cachedLyrics[song.id],
+                    )
                 ev.song.artists.forEach { a ->
                     artistPlayCounts[a.id] = (artistPlayCounts[a.id] ?: 0) + 1
                     if (detectedLang != null) {
-                        val counts = artistLangCounts.getOrPut(a.id) { HashMap() }
-                        counts[detectedLang] = (counts[detectedLang] ?: 0) + 1
+                        artistLangSongs
+                            .getOrPut(a.id) { HashMap() }
+                            .getOrPut(detectedLang) { HashSet() }
+                            .add(song.id)
                     }
                 }
             }
@@ -549,11 +558,16 @@ class NekoTasteEngine @Inject constructor(
             ).coerceIn(if (events.isEmpty()) 12 else 22, 98)
 
         val topEra = eraCounts.maxByOrNull { it.value }?.key
-        artistLangCounts.forEach { (artistId, counts) ->
-            val nonLatin = counts.filterKeys { it != "latin" }.maxByOrNull { it.value }?.key
-            val dominant = nonLatin ?: counts.maxByOrNull { it.value }?.key
-            if (dominant != null) {
-                artistLanguages[artistId] = dominant
+        artistLangSongs.forEach { (artistId, langMap) ->
+            val totalDistinctSongs = langMap.values.sumOf { it.size }
+            if (totalDistinctSongs >= 3) {
+                val dominant = langMap.maxByOrNull { it.value.size }?.key
+                if (dominant != null &&
+                    dominant != "latin" &&
+                    dominant != SteerLanguageDetector.UNKNOWN
+                ) {
+                    artistLanguages[artistId] = dominant
+                }
             }
         }
         val avgCompletion =
@@ -792,15 +806,22 @@ class NekoTasteEngine @Inject constructor(
                 }.distinct().take(3)
             val topArtistIds = artistPlayCounts.entries.sortedByDescending { it.value }.map { it.key }.filter { it.startsWith("UC") }.take(2)
             val discoveredSongs = fetchMultiSourceDiscovery(seedSongIds = seedIds, topArtistIds = topArtistIds)
+            val anchorArtistIds =
+                (seedSong?.artists ?: recentSongs.firstOrNull()?.artists).orEmpty().map { it.id }
+            val (relatedArtistIds, relatedArtistSongs) =
+                if (steer.relatedArtistsFallback) {
+                    fetchRelatedArtistSongs(anchorArtistIds = anchorArtistIds, seedSongId = seedSong?.id)
+                } else {
+                    emptySet<String>() to emptyList()
+                }
             val steerSeeds = fetchSteerSeedSongs(steer)
 
             val candidates =
-                (steerSeeds + discoveredSongs + localPool)
+                (relatedArtistSongs + steerSeeds + discoveredSongs + localPool)
                     .distinctBy { it.id }
                     .filter { it.id !in dismissedIds && it.id != seedSong?.id }
+            val candidateLyrics = loadCachedLyricsMap(candidates.map { it.id })
 
-            val anchorArtistIds =
-                (seedSong?.artists ?: recentSongs.firstOrNull()?.artists).orEmpty().map { it.id }
             val recentIds = events.take(10).map { it.song.id }.toSet()
             val localIdSet = localPool.mapTo(HashSet()) { it.id }
             val mostPlayedIds = mostPlayed.take(25).mapTo(HashSet()) { it.id }
@@ -814,6 +835,8 @@ class NekoTasteEngine @Inject constructor(
                 mostPlayedIds = mostPlayedIds,
                 totalPlays = events.size.coerceAtLeast(1),
                 lastFmTags = lastFmTags,
+                lyricsBySongId = candidateLyrics,
+                relatedArtistIds = relatedArtistIds,
                 limit = limit,
             )
         }
@@ -828,6 +851,8 @@ class NekoTasteEngine @Inject constructor(
         totalPlays: Int = 1,
         lastFmTags: Map<String, Set<String>> = emptyMap(),
         learnedLanguages: Map<String, String> = artistLanguages,
+        lyricsBySongId: Map<String, String> = emptyMap(),
+        relatedArtistIds: Set<String> = emptySet(),
         limit: Int = 18,
     ): List<Song> {
         val currentWindow = ListeningWindow.fromHour(LocalDateTime.now().hour)
@@ -871,6 +896,8 @@ class NekoTasteEngine @Inject constructor(
                             isRecent = song.id in recentIds,
                             lastFmTags = lastFmTags[song.id].orEmpty(),
                             learnedLanguages = learnedLanguages,
+                            lyrics = lyricsBySongId[song.id],
+                            relatedArtistIds = relatedArtistIds,
                         )
                     CandidateScore(song = song, score = baselineScore + steerDelta, reason = activeSteer.label)
                 }
@@ -878,6 +905,86 @@ class NekoTasteEngine @Inject constructor(
 
         val penalty = activeSteer?.diversityPenalty ?: SteerProfile.DEFAULT_DIVERSITY_PENALTY
         return applyArtistDiversityRerank(scored, limit = limit, repeatPenalty = penalty).map { it.song }
+    }
+
+    private suspend fun loadCachedLyricsMap(songIds: Collection<String>): Map<String, String> {
+        if (songIds.isEmpty()) return emptyMap()
+        val result = HashMap<String, String>()
+        songIds.distinct().chunked(250).forEach { chunk ->
+            runCatching { database.getLyricsByIds(chunk) }
+                .getOrDefault(emptyList())
+                .forEach { entity ->
+                    if (!entity.hasTranslationSource() &&
+                        entity.lyrics.isNotBlank() &&
+                        entity.lyrics != LyricsEntity.LYRICS_NOT_FOUND
+                    ) {
+                        result[entity.id] = entity.lyrics
+                    }
+                }
+        }
+        return result
+    }
+
+    private suspend fun fetchRelatedArtistSongs(
+        anchorArtistIds: List<String>,
+        seedSongId: String?,
+    ): Pair<Set<String>, List<Song>> {
+        val relatedArtistIds = LinkedHashSet<String>()
+        val collectedSongs = LinkedHashMap<String, Song>()
+
+        // 1. Learned Markov co-listening neighbors
+        anchorArtistIds.forEach { anchorId ->
+            artistTransitions[anchorId]
+                ?.entries
+                ?.sortedByDescending { it.value }
+                ?.take(5)
+                ?.forEach { relatedArtistIds.add(it.key) }
+        }
+
+        // 2. YouTube artist page related artists + YouTube.related cluster
+        withTimeoutOrNull(4_000L) {
+            withContext(Dispatchers.IO) {
+                val primaryArtistId = anchorArtistIds.firstOrNull { it.startsWith("UC") }
+                if (primaryArtistId != null) {
+                    val artistPage = runCatching { YouTube.artist(primaryArtistId).getOrNull() }.getOrNull()
+                    artistPage?.sections?.forEach { section ->
+                        section.items.forEach { item ->
+                            when (item) {
+                                is ArtistItem -> relatedArtistIds.add(item.id)
+                                is SongItem -> collectedSongs.putIfAbsent(item.id, item.toDiscoverySong())
+                                else -> Unit
+                            }
+                        }
+                    }
+                }
+                if (seedSongId != null) {
+                    val nextRes = runCatching { YouTube.next(WatchEndpoint(videoId = seedSongId)).getOrNull() }.getOrNull()
+                    nextRes?.relatedEndpoint?.let { relEp ->
+                        val related = runCatching { YouTube.related(relEp).getOrNull() }.getOrNull()
+                        related?.artists?.forEach { relatedArtistIds.add(it.id) }
+                        related?.songs?.forEach { item -> collectedSongs.putIfAbsent(item.id, item.toDiscoverySong()) }
+                    }
+                }
+                val ucRelated = relatedArtistIds.filter { it.startsWith("UC") && it !in anchorArtistIds }.take(3)
+                coroutineScope {
+                    ucRelated
+                        .map { relId ->
+                            async {
+                                runCatching {
+                                    YouTube.artist(relId).getOrNull()
+                                        ?.sections
+                                        ?.flatMap { it.items }
+                                        ?.filterIsInstance<SongItem>()
+                                        .orEmpty()
+                                }.getOrDefault(emptyList())
+                            }
+                        }.awaitAll()
+                        .flatten()
+                        .forEach { item -> collectedSongs.putIfAbsent(item.id, item.toDiscoverySong()) }
+                }
+            }
+        }
+        return relatedArtistIds to collectedSongs.values.take(24)
     }
 
     private suspend fun fetchSteerSeedSongs(steer: SteerProfile): List<Song> {

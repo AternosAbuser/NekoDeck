@@ -108,6 +108,8 @@ class PlayerConnection(
         service.clearSteer()
     }
 
+    fun learnedArtistLanguages(): Map<String, String> = service.learnedArtistLanguages()
+
     internal val canvasNetworkAllowed = service.canvasPlaybackUseCase.policy
         .map { it.networkAllowed }
         .stateIn(scope, kotlinx.coroutines.flow.SharingStarted.WhileSubscribed(5_000), false)

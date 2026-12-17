@@ -239,6 +239,7 @@ fun DebugSettings(navController: NavController) {
                                             preset = preset,
                                             currentSongTitle = currentMetadata?.title,
                                             currentArtistIds = currentMetadata?.artists?.mapNotNull { it.id }.orEmpty(),
+                                            learnedArtistLanguages = playerConnection.learnedArtistLanguages(),
                                         )
                                     playerConnection.applySteer(profile)
                                 },
