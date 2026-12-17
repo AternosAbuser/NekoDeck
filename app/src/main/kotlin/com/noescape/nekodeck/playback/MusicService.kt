@@ -475,6 +475,17 @@ class MusicService :
     private var lastLoginRecoveryPrompt: Pair<String, Long>? = null
     private val playbackStreamRecoveryTracker = PlaybackStreamRecoveryTracker()
     private var playbackErrorRecoveryJob: Job? = null
+    internal val isSilentStreamRecoveryActive = MutableStateFlow(false)
+    private var touchPreloadJob: Job? = null
+    private var touchPreloadMediaId: String? = null
+
+    internal fun shouldSuppressStreamError(playbackError: PlaybackException?): Boolean {
+        if (isSilentStreamRecoveryActive.value) return true
+        val httpFailure = playbackError?.let(::findStreamHttpFailure) ?: return false
+        if (httpFailure.responseCode !in RETRYABLE_STREAM_RESPONSE_CODES) return false
+        val mediaId = player.currentMediaItem?.mediaId ?: return false
+        return playbackStreamRecoveryTracker.hasPendingFirstRetry(mediaId)
+    }
     private var nextHistorySessionToken = 0L
     private var currentHistorySessionToken = 0L
     private var currentHistoryMediaId: String? = null
@@ -7117,6 +7128,9 @@ class MusicService :
 
         updateHistoryTrackingPlaybackState()
         if (playbackState == Player.STATE_ENDED || playbackState == Player.STATE_IDLE) {
+            if (playbackState == Player.STATE_ENDED) {
+                isSilentStreamRecoveryActive.value = false
+            }
             enqueueCurrentHistorySessionForFinalization()
             if (!isCrossfading || playbackState == Player.STATE_IDLE) {
                 cancelCrossfade(resetVolume = true, resetPauseAtEnd = true)
@@ -7131,6 +7145,24 @@ class MusicService :
                 onInfiniteQueueEnabled()
             }
         } else if (playbackState == Player.STATE_READY) {
+            isSilentStreamRecoveryActive.value = false
+            val currentMediaId = player.currentMediaItem?.mediaId
+            val quality = playbackPreloadConfiguration?.quality
+            if (currentMediaId != null && quality != null) {
+                val peekReq =
+                    AudioStreamRequest(
+                        mediaId = currentMediaId,
+                        quality = quality,
+                        networkMetered = connectivityManager.isActiveNetworkMetered,
+                        purpose = StreamPurpose.PLAYBACK,
+                        authState = YouTube.currentPlaybackAuthState(),
+                        allowModules = false,
+                    )
+                resolveAudioStream.peek(peekReq)?.let { cached ->
+                    val clientKey = StreamClientUtils.resolveRequestProfile(cached.url).clientKey
+                    YTPlayerUtils.recordStreamClientSuccess(clientKey)
+                }
+            }
             scheduleCrossfade()
         }
 
@@ -7282,14 +7314,29 @@ class MusicService :
             downloadCache.isFullyCached(mediaId)
         ) return
 
-        ioScope.launch {
-            try {
-                withTimeoutOrNull(5_000L) { resolveAudioStream.preload(request) }
-            } catch (cancellation: CancellationException) {
-                throw cancellation
-            } catch (_: Exception) {
-                // Regular playback resolution handles failures on click.
+        touchPreloadJob?.cancel()
+        touchPreloadMediaId = mediaId
+        touchPreloadJob =
+            ioScope.launch {
+                try {
+                    withTimeoutOrNull(3_000L) { resolveAudioStream.preload(request) }
+                } catch (cancellation: CancellationException) {
+                    throw cancellation
+                } catch (_: Exception) {
+                    // Regular playback resolution handles failures on click.
+                } finally {
+                    if (touchPreloadMediaId == mediaId) {
+                        touchPreloadMediaId = null
+                    }
+                }
             }
+    }
+
+    internal fun cancelTouchPreload(mediaId: String) {
+        if (touchPreloadMediaId == mediaId) {
+            touchPreloadJob?.cancel()
+            touchPreloadJob = null
+            touchPreloadMediaId = null
         }
     }
 
@@ -7701,6 +7748,9 @@ class MusicService :
     override fun onPlayerError(error: PlaybackException) {
         super.onPlayerError(error)
         val snapshot = capturePlaybackRecoverySnapshot() ?: return
+        if (shouldSuppressStreamError(error)) {
+            isSilentStreamRecoveryActive.value = true
+        }
         playbackErrorRecoveryJob?.cancel()
         playbackErrorRecoveryJob = scope.launch {
             handlePlaybackError(error, snapshot)
@@ -7831,6 +7881,7 @@ class MusicService :
             }
         }
 
+        isSilentStreamRecoveryActive.value = false
         if (dataStore.get(AutoSkipNextOnErrorKey, false)) {
             skipOnError()
         } else {

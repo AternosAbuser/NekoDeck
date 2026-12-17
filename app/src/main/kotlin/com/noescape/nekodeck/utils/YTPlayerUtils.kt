@@ -46,6 +46,9 @@ import java.util.concurrent.ConcurrentHashMap
 object YTPlayerUtils {
     private const val logTag = "YTPlayerUtils"
     private const val FAILED_CLIENT_BACKOFF_MS = 10 * 60 * 1000L
+    private const val GLOBAL_CLIENT_BLOCK_MS = 30 * 60 * 1000L
+    private const val GLOBAL_CLIENT_CONSECUTIVE_FAILURE_THRESHOLD = 2
+    private const val GLOBAL_CLIENT_VERIFY_FAILURE_THRESHOLD = 2
     private const val DEFAULT_STREAM_EXPIRE_SECONDS = 300
     private const val MAX_PLAYBACK_DATA_CACHE_ENTRIES = 128
     private const val PLAYBACK_DATA_RESOLUTION_MUTEX_COUNT = 32
@@ -183,12 +186,23 @@ object YTPlayerUtils {
     private val youtubeiVisitorMutex = Mutex()
     private val failedStreamClientsUntil = ConcurrentHashMap<String, Long>()
 
+    private data class ClientHealthStats(
+        val consecutiveFailures: Int = 0,
+        val totalFailures: Int = 0,
+        val recentSuccesses: Int = 0,
+        val lastSuccessAtMs: Long = 0L,
+        val blockedUntilMs: Long = 0L,
+    )
+
+    private val clientHealth = ConcurrentHashMap<String, ClientHealthStats>()
+
     @Volatile private var lastSuccessfulClientKey: String? = null
 
     fun clearPlaybackAuthCaches() {
         streamUrlCache.clear()
         playbackDataCache.clear()
         failedStreamClientsUntil.clear()
+        clientHealth.clear()
         lastSuccessfulClientKey = null
     }
 
@@ -541,6 +555,50 @@ object YTPlayerUtils {
         return expiresAtMs <= nowMs + STREAM_URL_EXPIRY_SAFETY_MS
     }
 
+    fun recordStreamClientSuccess(clientKey: String?) {
+        val normalized = normalizeStreamClientKey(clientKey)
+        if (normalized.isEmpty()) return
+        lastSuccessfulClientKey = normalized
+        val now = System.currentTimeMillis()
+        clientHealth.compute(normalized) { _, current ->
+            val prev = current ?: ClientHealthStats()
+            prev.copy(
+                consecutiveFailures = 0,
+                recentSuccesses = (prev.recentSuccesses + 1).coerceAtMost(1_000),
+                lastSuccessAtMs = now,
+                blockedUntilMs = 0L,
+            )
+        }
+    }
+
+    fun shouldVerifyStreamUrl(url: String): Boolean {
+        val profile = StreamClientUtils.resolveRequestProfile(url)
+        val normalized = normalizeStreamClientKey(profile.clientKey)
+        if (normalized.isEmpty()) return false
+        val stats = clientHealth[normalized] ?: return false
+        return stats.totalFailures >= GLOBAL_CLIENT_VERIFY_FAILURE_THRESHOLD ||
+            stats.consecutiveFailures >= 1
+    }
+
+    private fun isClientGloballyBlocked(clientKey: String?): Boolean {
+        val normalized = normalizeStreamClientKey(clientKey)
+        if (normalized.isEmpty()) return false
+        val stats = clientHealth[normalized] ?: return false
+        if (stats.blockedUntilMs <= 0L) return false
+        if (stats.blockedUntilMs <= System.currentTimeMillis()) {
+            clientHealth.computeIfPresent(normalized) { _, current ->
+                current.copy(consecutiveFailures = 0, blockedUntilMs = 0L)
+            }
+            return false
+        }
+        return true
+    }
+
+    private fun clientSuccessScore(client: YouTubeClient): Int {
+        val normalized = normalizeStreamClientKey(StreamClientUtils.buildClientKey(client))
+        return clientHealth[normalized]?.recentSuccesses ?: 0
+    }
+
     fun markStreamClientFailed(
         videoId: String,
         clientKey: String?,
@@ -550,8 +608,23 @@ object YTPlayerUtils {
         if (httpStatusCode != null && httpStatusCode !in RETRYABLE_STREAM_RESPONSE_CODES) return
         val normalizedClientKey = normalizeStreamClientKey(clientKey)
         if (normalizedClientKey.isEmpty()) return
+        val now = System.currentTimeMillis()
         failedStreamClientsUntil[buildFailedClientKey(videoId, normalizedClientKey, authFingerprint)] =
-            System.currentTimeMillis() + FAILED_CLIENT_BACKOFF_MS
+            now + FAILED_CLIENT_BACKOFF_MS
+        clientHealth.compute(normalizedClientKey) { _, current ->
+            val prev = current ?: ClientHealthStats()
+            val nextConsecutive = prev.consecutiveFailures + 1
+            prev.copy(
+                consecutiveFailures = nextConsecutive,
+                totalFailures = prev.totalFailures + 1,
+                blockedUntilMs =
+                    if (nextConsecutive >= GLOBAL_CLIENT_CONSECUTIVE_FAILURE_THRESHOLD) {
+                        now + GLOBAL_CLIENT_BLOCK_MS
+                    } else {
+                        prev.blockedUntilMs
+                    },
+            )
+        }
     }
 
     fun markPreferredClientFailed(
@@ -643,14 +716,17 @@ object YTPlayerUtils {
                 }
             }
 
-        return buildList {
-            add(preferredYouTubeClient)
-            lastSuccessfulClient
-                ?.takeIf { it != preferredYouTubeClient }
-                ?.let { add(it) }
-            addAll(orderedFallbackClients)
-            if (preferredYouTubeClient != MAIN_CLIENT) add(MAIN_CLIENT)
-        }.distinct()
+        val combined =
+            buildList {
+                add(preferredYouTubeClient)
+                lastSuccessfulClient
+                    ?.takeIf { it != preferredYouTubeClient }
+                    ?.let { add(it) }
+                addAll(orderedFallbackClients.sortedByDescending(::clientSuccessScore))
+                if (preferredYouTubeClient != MAIN_CLIENT) add(MAIN_CLIENT)
+            }.distinct()
+        val unblocked = combined.filterNot { isClientGloballyBlocked(StreamClientUtils.buildClientKey(it)) }
+        return unblocked.ifEmpty { combined }
     }
 
     data class PlaybackData(
@@ -676,6 +752,7 @@ object YTPlayerUtils {
         preferredStreamClient: PlayerStreamClient = PlayerStreamClient.WEB_REMIX,
         // if provided, this preference overrides ConnectivityManager.isActiveNetworkMetered
         networkMetered: Boolean? = null,
+        raceTopClients: Boolean = true,
     ): Result<PlaybackData> {
         val isMetered = networkMetered ?: connectivityManager.isActiveNetworkMetered
         val initialKey =
@@ -704,6 +781,7 @@ object YTPlayerUtils {
                 connectivityManager = connectivityManager,
                 preferredStreamClient = preferredStreamClient,
                 networkMetered = isMetered,
+                raceTopClients = raceTopClients,
             ).onSuccess { playbackData ->
                 cachePlaybackData(
                     key = currentKey.copy(authFingerprint = playbackData.authFingerprint),
@@ -723,6 +801,7 @@ object YTPlayerUtils {
         connectivityManager: ConnectivityManager,
         preferredStreamClient: PlayerStreamClient,
         networkMetered: Boolean,
+        raceTopClients: Boolean = true,
     ): Result<PlaybackData> =
         runCatching {
             val attempts =
@@ -746,6 +825,7 @@ object YTPlayerUtils {
                             connectivityManager = connectivityManager,
                             preferredStreamClient = preferredStreamClient,
                             networkMetered = networkMetered,
+                            raceTopClients = raceTopClients,
                         )
                     }
                 if (attemptResult.isSuccess) return@runCatching attemptResult.getOrThrow()
@@ -850,6 +930,7 @@ object YTPlayerUtils {
         connectivityManager: ConnectivityManager,
         preferredStreamClient: PlayerStreamClient,
         networkMetered: Boolean?,
+        raceTopClients: Boolean = true,
     ): PlaybackData {
         Timber.tag(logTag).i("Fetching player response for videoId: $videoId, playlistId: $playlistId")
         var signatureTimestamp = peekSignatureTimestamp()
@@ -1044,7 +1125,7 @@ object YTPlayerUtils {
                 .take(2)
 
         val racedWinner =
-            if (raceClients.size >= 2) {
+            if (raceTopClients && raceClients.size >= 2) {
                 coroutineScope {
                     val resultChannel = Channel<Pair<YouTubeClient, Pair<PlayerResponse, Pair<PlayerResponse.StreamingData.Format, String>>>?>(raceClients.size)
                     val jobs =

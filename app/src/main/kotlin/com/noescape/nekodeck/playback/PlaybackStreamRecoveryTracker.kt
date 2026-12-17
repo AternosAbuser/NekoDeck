@@ -13,6 +13,8 @@ internal class PlaybackStreamRecoveryTracker(
     private var attemptedMediaId: String? = null
     private var attemptCount: Int = 0
 
+    fun hasPendingFirstRetry(mediaId: String): Boolean = attemptedMediaId != mediaId
+
     fun registerRetryAttempt(mediaId: String): Boolean {
         if (attemptedMediaId != mediaId) {
             attemptedMediaId = mediaId

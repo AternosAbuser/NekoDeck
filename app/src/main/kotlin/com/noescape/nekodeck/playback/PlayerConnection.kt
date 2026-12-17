@@ -112,12 +112,28 @@ class PlayerConnection(
     init {
         player.addListener(this)
 
-        playbackState.value = player.playbackState
+        playbackState.value =
+            if (service.isSilentStreamRecoveryActive.value && player.playbackState == Player.STATE_IDLE) {
+                Player.STATE_BUFFERING
+            } else {
+                player.playbackState
+            }
         _isPlaying.value = player.isPlaying
         playbackParameters.value = player.playbackParameters
         queueTitle.value = service.queueTitle
         queueWindows.value = player.getQueueWindows()
         currentWindowIndex.value = player.getCurrentQueueIndex()
+
+        scope.launch {
+            var wasRecovering = service.isSilentStreamRecoveryActive.value
+            service.isSilentStreamRecoveryActive.collect { recovering ->
+                if (wasRecovering && !recovering) {
+                    playbackState.value = player.playbackState
+                    updatePlaybackError(player.playerError)
+                }
+                wasRecovering = recovering
+            }
+        }
         currentMediaItemIndex.value = player.currentMediaItemIndex
         shuffleModeEnabled.value = player.shuffleModeEnabled
         repeatMode.value = player.repeatMode
@@ -328,7 +344,12 @@ class PlayerConnection(
     }
 
     override fun onPlaybackStateChanged(state: Int) {
-        playbackState.value = state
+        playbackState.value =
+            if (service.isSilentStreamRecoveryActive.value && state == Player.STATE_IDLE) {
+                Player.STATE_BUFFERING
+            } else {
+                state
+            }
         updatePlaybackError(player.playerError)
     }
 
@@ -380,6 +401,10 @@ class PlayerConnection(
     }
 
     private fun updatePlaybackError(playbackError: PlaybackException?) {
+        if (playbackError != null && service.shouldSuppressStreamError(playbackError)) {
+            error.value = null
+            return
+        }
         when {
             playbackError == null -> {
                 dismissedPlaybackError = null

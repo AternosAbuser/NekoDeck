@@ -75,10 +75,12 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
@@ -384,12 +386,31 @@ private fun SongSourceIcon(isLocal: Boolean) {
 private fun Modifier.preloadOnPress(mediaId: String?): Modifier {
     val playerConnection = LocalPlayerConnection.current ?: return this
     if (mediaId.isNullOrBlank()) return this
-    return pointerInput(mediaId, playerConnection) {
-        awaitPointerEventScope {
+    val scope = rememberCoroutineScope()
+    val touchSlop = LocalViewConfiguration.current.touchSlop
+    return pointerInput(mediaId, playerConnection, touchSlop) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val downPosition = down.position
+            var preloadJob: kotlinx.coroutines.Job? =
+                scope.launch {
+                    kotlinx.coroutines.delay(100L)
+                    playerConnection.service.preloadOnTouchDown(mediaId)
+                }
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                if (event.changes.any { it.changedToDownIgnoreConsumed() }) {
-                    playerConnection.service.preloadOnTouchDown(mediaId)
+                val change = event.changes.firstOrNull { it.id == down.id }
+                if (change == null || !change.pressed) {
+                    if (preloadJob?.isActive == true) {
+                        preloadJob.cancel()
+                    }
+                    break
+                }
+                if ((change.position - downPosition).getDistance() > touchSlop) {
+                    preloadJob?.cancel()
+                    preloadJob = null
+                    playerConnection.service.cancelTouchPreload(mediaId)
+                    break
                 }
             }
         }

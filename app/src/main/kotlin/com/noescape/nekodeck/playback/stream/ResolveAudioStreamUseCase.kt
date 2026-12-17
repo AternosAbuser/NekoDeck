@@ -358,12 +358,26 @@ class ResolveAudioStreamUseCase
         ): ResolvedAudioStream {
             val recovering = request.mediaId in legacyFallbackMediaIds
             val fastStart = priority == StreamResolutionPriority.FOREGROUND && !recovering
-            val legacy: suspend () -> ResolvedAudioStream = { resolveVerifiedLegacyStream(request, fastStart) }
+            val legacy: suspend () -> ResolvedAudioStream = {
+                resolveVerifiedLegacyStream(
+                    request = request,
+                    fastStart = fastStart,
+                    raceTopClients = priority == StreamResolutionPriority.FOREGROUND,
+                )
+            }
             val youtubei: suspend () -> ResolvedAudioStream = {
                 val authState = YTPlayerUtils.ensureYoutubeiPoTokensForPlayback(request.mediaId, request.authState)
-                youtubeiRepository.resolve(request.copy(authState = authState), priority).also {
-                    if (!fastStart) verify(it, fastStart = false)
+                youtubeiRepository.resolve(request.copy(authState = authState), priority).also { stream ->
+                    if (!fastStart || YTPlayerUtils.shouldVerifyStreamUrl(stream.url)) {
+                        verify(stream, fastStart = fastStart)
+                    }
                 }
+            }
+            // Background/touch preloads use only the single best client (no 4-way race).
+            if (priority == StreamResolutionPriority.BACKGROUND && !recovering &&
+                request.quality != AudioQuality.AAC && request.quality != AudioQuality.DOLBY_ATMOS
+            ) {
+                return resolveViaLegacyClients(request, raceTopClients = false)
             }
             // The legacy resolver supports explicit AAC/Atmos selection; Youtubei only has bitrate tiers.
             val legacyFirst = recovering ||
@@ -427,11 +441,16 @@ class ResolveAudioStreamUseCase
                 throw firstFailure ?: IllegalStateException("No playable stream resolved")
             }
 
-        private suspend fun resolveVerifiedLegacyStream(request: AudioStreamRequest, fastStart: Boolean): ResolvedAudioStream {
-            val stream = resolveViaLegacyClients(request)
-            if (fastStart) return stream
+        private suspend fun resolveVerifiedLegacyStream(
+            request: AudioStreamRequest,
+            fastStart: Boolean,
+            raceTopClients: Boolean = true,
+        ): ResolvedAudioStream {
+            val stream = resolveViaLegacyClients(request, raceTopClients = raceTopClients)
+            val shouldVerify = !fastStart || YTPlayerUtils.shouldVerifyStreamUrl(stream.url)
+            if (!shouldVerify) return stream
             try {
-                verify(stream, fastStart = false)
+                verify(stream, fastStart = fastStart)
                 return stream
             } catch (failure: StreamProbeException) {
                 if (failure.statusCode !in setOf(403, 404, 410)) throw failure
@@ -442,7 +461,9 @@ class ResolveAudioStreamUseCase
                         request.mediaId, profile.clientKey, failure.statusCode, stream.authFingerprint,
                     )
                 }
-                return resolveViaLegacyClients(request).also { verify(it, fastStart = false) }
+                return resolveViaLegacyClients(request, raceTopClients = raceTopClients).also {
+                    verify(it, fastStart = fastStart)
+                }
             }
         }
 
@@ -458,7 +479,10 @@ class ResolveAudioStreamUseCase
             Timber.tag(TAG).d("Stream probe verified=%s elapsedMs=%d", verified, SystemClock.elapsedRealtime() - startedAt)
         }
 
-        private suspend fun resolveViaLegacyClients(request: AudioStreamRequest): ResolvedAudioStream {
+        private suspend fun resolveViaLegacyClients(
+            request: AudioStreamRequest,
+            raceTopClients: Boolean = true,
+        ): ResolvedAudioStream {
             val connectivityManager = context.getSystemService(ConnectivityManager::class.java)
                 ?: throw IllegalStateException("ConnectivityManager unavailable")
             val playbackData =
@@ -470,6 +494,7 @@ class ResolveAudioStreamUseCase
                         connectivityManager = connectivityManager,
                         preferredStreamClient = PlayerStreamClient.ANDROID_VR,
                         networkMetered = request.networkMetered,
+                        raceTopClients = raceTopClients,
                     ).getOrThrow()
             val format = playbackData.format
             val profile = StreamClientUtils.resolveRequestProfile(playbackData.streamUrl)
