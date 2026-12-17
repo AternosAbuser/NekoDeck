@@ -313,7 +313,7 @@ fun LibraryMixScreen(
 
                 if (supportArchiveTuneAvailable) {
                     item(key = "support_archive_tune", contentType = "support_ad") {
-                        SupportArchiveTuneSection(
+                        SupportNekoDeckSection(
                             onMessage = showMessage,
                             modifier = Modifier.padding(horizontal = 24.dp),
                         )

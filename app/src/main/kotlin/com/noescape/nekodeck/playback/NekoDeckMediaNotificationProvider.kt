@@ -21,7 +21,7 @@ import com.google.common.collect.ImmutableList
 import com.noescape.nekodeck.R
 
 @UnstableApi
-class ArchiveTuneMediaNotificationProvider(
+class NekoDeckMediaNotificationProvider(
     private val context: Context,
     @DrawableRes smallIconResId: Int,
 ) : MediaNotification.Provider {

@@ -61,7 +61,7 @@ class CanvasArtworkRepository @Inject constructor(
                     candidates.firstNotNullOfOrNull { (song, artist) ->
                         CanvasNetworkAccess.check(provider)
                         when (provider) {
-                            CanvasSource.BETTER_LYRICS, CanvasSource.APPLE_MUSIC -> ArchiveTuneCanvas.getBySongArtist(
+                            CanvasSource.BETTER_LYRICS, CanvasSource.APPLE_MUSIC -> NekoDeckCanvas.getBySongArtist(
                                 song = song,
                                 artist = artist,
                                 storefront = request.storefront,

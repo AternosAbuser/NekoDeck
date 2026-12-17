@@ -19,55 +19,55 @@ import com.noescape.nekodeck.ads.domain.OpenSupportPageUseCase
 import com.noescape.nekodeck.ads.domain.SupportPageOpenResult
 import javax.inject.Inject
 
-internal sealed interface SupportArchiveTuneScreenState {
+internal sealed interface SupportNekoDeckScreenState {
     @Immutable
-    data object Loading : SupportArchiveTuneScreenState
+    data object Loading : SupportNekoDeckScreenState
 
     @Immutable
-    data object Success : SupportArchiveTuneScreenState
+    data object Success : SupportNekoDeckScreenState
 
     @Immutable
-    data object Empty : SupportArchiveTuneScreenState
+    data object Empty : SupportNekoDeckScreenState
 
     @Immutable
     data class Error(
-        val reason: SupportArchiveTuneError,
-    ) : SupportArchiveTuneScreenState
+        val reason: SupportNekoDeckError,
+    ) : SupportNekoDeckScreenState
 }
 
-internal enum class SupportArchiveTuneError {
+internal enum class SupportNekoDeckError {
     PageUnavailable,
 }
 
-internal enum class SupportArchiveTuneUiEvent {
+internal enum class SupportNekoDeckUiEvent {
     OpenFailed,
 }
 
 @HiltViewModel
-internal class SupportArchiveTuneViewModel
+internal class SupportNekoDeckViewModel
     @Inject
     constructor(
         private val openSupportPage: OpenSupportPageUseCase,
     ) : ViewModel() {
         private val _screenState =
-            MutableStateFlow<SupportArchiveTuneScreenState>(SupportArchiveTuneScreenState.Success)
-        val screenState: StateFlow<SupportArchiveTuneScreenState> = _screenState.asStateFlow()
+            MutableStateFlow<SupportNekoDeckScreenState>(SupportNekoDeckScreenState.Success)
+        val screenState: StateFlow<SupportNekoDeckScreenState> = _screenState.asStateFlow()
 
-        private val eventChannel = Channel<SupportArchiveTuneUiEvent>(Channel.BUFFERED)
+        private val eventChannel = Channel<SupportNekoDeckUiEvent>(Channel.BUFFERED)
         val events = eventChannel.receiveAsFlow()
 
         fun onSupportArchiveTuneClick() {
-            if (_screenState.value is SupportArchiveTuneScreenState.Loading) return
-            _screenState.value = SupportArchiveTuneScreenState.Loading
+            if (_screenState.value is SupportNekoDeckScreenState.Loading) return
+            _screenState.value = SupportNekoDeckScreenState.Loading
             when (openSupportPage()) {
                 SupportPageOpenResult.Opened -> {
-                    _screenState.value = SupportArchiveTuneScreenState.Success
+                    _screenState.value = SupportNekoDeckScreenState.Success
                 }
 
                 SupportPageOpenResult.Unavailable -> {
                     _screenState.value =
-                        SupportArchiveTuneScreenState.Error(SupportArchiveTuneError.PageUnavailable)
-                    eventChannel.trySend(SupportArchiveTuneUiEvent.OpenFailed)
+                        SupportNekoDeckScreenState.Error(SupportNekoDeckError.PageUnavailable)
+                    eventChannel.trySend(SupportNekoDeckUiEvent.OpenFailed)
                 }
             }
         }

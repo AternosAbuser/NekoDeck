@@ -14,7 +14,7 @@ import com.google.android.gms.cast.framework.OptionsProvider
 import com.google.android.gms.cast.framework.SessionProvider
 import com.noescape.nekodeck.R
 
-class ArchiveTuneCastOptionsProvider : OptionsProvider {
+class NekoDeckCastOptionsProvider : OptionsProvider {
     override fun getCastOptions(context: Context): CastOptions {
         val receiverApplicationId =
             context

@@ -119,7 +119,7 @@ class CanvasSettingsRepository @Inject constructor(
 
     suspend fun isHealthy(source: CanvasSource): Boolean = withContext(Dispatchers.IO) {
         when (source) {
-            CanvasSource.BETTER_LYRICS -> ArchiveTuneCanvas.isHealthy()
+            CanvasSource.BETTER_LYRICS -> NekoDeckCanvas.isHealthy()
             CanvasSource.APPLE_MUSIC -> AppleMusicProvider.isHealthy()
             CanvasSource.TIDAL -> TidalCanvasProvider.isHealthy()
             CanvasSource.SPOTIFY -> spotifyCanvas.isHealthy()

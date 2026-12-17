@@ -25,7 +25,7 @@ import com.noescape.nekodeck.canvas.models.matchesSongIdentity
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 
-object ArchiveTuneCanvas {
+object NekoDeckCanvas {
     private const val BASE_URL = "https://artwork.boidu.dev/"
     private const val CACHE_TTL_MS = 60_000L
     private val client by lazy {

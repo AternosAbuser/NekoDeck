@@ -21,7 +21,7 @@
             android:name=".musicrecognition.MusicRecognitionCaptureActivity"
             android:excludeFromRecents="true"
             android:exported="false"
-            android:theme="@style/Theme.ArchiveTune.Transparent" />
+            android:theme="@style/Theme.NekoDeck.Transparent" />
 
         <service
             android:name=".musicrecognition.BackgroundMusicRecognitionService"
@@ -31,7 +31,7 @@
 
         <meta-data
             android:name="com.google.android.gms.cast.framework.OPTIONS_PROVIDER_CLASS_NAME"
-            android:value="com.noescape.nekodeck.cast.ArchiveTuneCastOptionsProvider" />
+            android:value="com.noescape.nekodeck.cast.NekoDeckCastOptionsProvider" />
     </application>
 
 </manifest>

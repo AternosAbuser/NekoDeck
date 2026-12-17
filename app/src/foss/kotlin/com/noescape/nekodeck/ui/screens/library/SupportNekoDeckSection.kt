@@ -13,7 +13,7 @@ import androidx.compose.ui.Modifier
 internal const val supportArchiveTuneAvailable = false
 
 @Composable
-internal fun SupportArchiveTuneSection(
+internal fun SupportNekoDeckSection(
     @Suppress("UNUSED_PARAMETER") modifier: Modifier = Modifier,
     @Suppress("UNUSED_PARAMETER") onMessage: (String) -> Unit,
 ) = Unit

@@ -38,17 +38,17 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.noescape.nekodeck.R
-import com.noescape.nekodeck.ads.presentation.SupportArchiveTuneScreenState
-import com.noescape.nekodeck.ads.presentation.SupportArchiveTuneUiEvent
-import com.noescape.nekodeck.ads.presentation.SupportArchiveTuneViewModel
+import com.noescape.nekodeck.ads.presentation.SupportNekoDeckScreenState
+import com.noescape.nekodeck.ads.presentation.SupportNekoDeckUiEvent
+import com.noescape.nekodeck.ads.presentation.SupportNekoDeckViewModel
 
 internal const val supportArchiveTuneAvailable = true
 
 @Composable
-internal fun SupportArchiveTuneSection(
+internal fun SupportNekoDeckSection(
     modifier: Modifier = Modifier,
     onMessage: (String) -> Unit,
-    viewModel: SupportArchiveTuneViewModel = hiltViewModel(),
+    viewModel: SupportNekoDeckViewModel = hiltViewModel(),
 ) {
     val state by viewModel.screenState.collectAsStateWithLifecycle()
     val failureMessage = stringResource(R.string.support_archivetune_failed)
@@ -57,7 +57,7 @@ internal fun SupportArchiveTuneSection(
     LaunchedEffect(viewModel, onMessage, failureMessage) {
         viewModel.events.collect { event ->
             when (event) {
-                SupportArchiveTuneUiEvent.OpenFailed -> onMessage(failureMessage)
+                SupportNekoDeckUiEvent.OpenFailed -> onMessage(failureMessage)
             }
         }
     }
@@ -71,7 +71,7 @@ internal fun SupportArchiveTuneSection(
 
 @Composable
 private fun SupportArchiveTuneCard(
-    state: SupportArchiveTuneScreenState,
+    state: SupportNekoDeckScreenState,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -87,19 +87,19 @@ private fun SupportArchiveTuneCard(
         }
     val description =
         when (state) {
-            is SupportArchiveTuneScreenState.Loading -> {
+            is SupportNekoDeckScreenState.Loading -> {
                 stringResource(R.string.support_archivetune_preparing)
             }
 
-            is SupportArchiveTuneScreenState.Success -> {
+            is SupportNekoDeckScreenState.Success -> {
                 stringResource(R.string.support_archivetune_description)
             }
 
-            is SupportArchiveTuneScreenState.Empty -> {
+            is SupportNekoDeckScreenState.Empty -> {
                 stringResource(R.string.support_archivetune_unavailable)
             }
 
-            is SupportArchiveTuneScreenState.Error -> {
+            is SupportNekoDeckScreenState.Error -> {
                 stringResource(R.string.support_archivetune_retry)
             }
         }
@@ -107,8 +107,8 @@ private fun SupportArchiveTuneCard(
     Card(
         onClick = onClick,
         enabled =
-            state !is SupportArchiveTuneScreenState.Loading &&
-                state !is SupportArchiveTuneScreenState.Empty,
+            state !is SupportNekoDeckScreenState.Loading &&
+                state !is SupportNekoDeckScreenState.Empty,
         shape = MaterialTheme.shapes.extraLarge,
         colors =
             CardDefaults.cardColors(
@@ -165,7 +165,7 @@ private fun SupportArchiveTuneCard(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier.size(64.dp),
             ) {
-                if (state is SupportArchiveTuneScreenState.Loading) {
+                if (state is SupportNekoDeckScreenState.Loading) {
                     CircularProgressIndicator(
                         color = contentColor,
                         strokeWidth = 3.dp,

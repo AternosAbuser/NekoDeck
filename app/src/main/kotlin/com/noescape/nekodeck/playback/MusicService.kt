@@ -401,7 +401,7 @@ class MusicService :
         get() = boundClientCount > 0
     private var isPlaybackServiceStarted = false
     private var idleStopJob: Job? = null
-    private lateinit var mediaNotificationProvider: ArchiveTuneMediaNotificationProvider
+    private lateinit var mediaNotificationProvider: NekoDeckMediaNotificationProvider
 
     private lateinit var connectivityManager: ConnectivityManager
     lateinit var connectivityObserver: NetworkConnectivityObserver
@@ -1255,7 +1255,7 @@ class MusicService :
         }
         mediaSession = mediaSessionBuilder.build()
         mediaNotificationProvider =
-            ArchiveTuneMediaNotificationProvider(
+            NekoDeckMediaNotificationProvider(
                 context = this,
                 smallIconResId = R.drawable.small_icon,
             )
