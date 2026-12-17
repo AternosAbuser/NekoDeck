@@ -134,12 +134,7 @@ fun FloatingNavigationToolbar(
                         Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .shadow(
-                                elevation = if (isDark) 12.dp else 8.dp,
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
-                                ambientColor = Color.Black.copy(alpha = 0.24f),
-                                spotColor = Color.Black.copy(alpha = 0.20f),
-                            ).clip(pillShape),
+                            .floatingSurface(pillShape, raised = isDark),
                 ) {
                     NekoDeckDockSurface(
                         backgroundStyle = backgroundStyle,
@@ -258,12 +253,7 @@ fun FloatingNavigationToolbar(
                     modifier =
                         Modifier
                             .size(NavigationBarHeight)
-                            .shadow(
-                                elevation = if (isDark) 12.dp else 8.dp,
-                                shape = androidx.compose.foundation.shape.RoundedCornerShape(50),
-                                ambientColor = Color.Black.copy(alpha = 0.24f),
-                                spotColor = Color.Black.copy(alpha = 0.20f),
-                            ).clip(pillShape)
+                            .floatingSurface(pillShape, raised = isDark)
                             .selectable(selected = searchSelected, role = Role.Tab, onClick = onSearchClick)
                             .semantics { contentDescription = searchTitle },
                     contentAlignment = Alignment.Center,
@@ -302,6 +292,14 @@ fun FloatingNavigationToolbar(
         }
     }
 }
+
+internal fun Modifier.floatingSurface(shape: androidx.compose.ui.graphics.Shape, raised: Boolean): Modifier =
+    shadow(
+        elevation = if (raised) 12.dp else 8.dp,
+        shape = shape,
+        ambientColor = Color.Black.copy(alpha = 0.24f),
+        spotColor = Color.Black.copy(alpha = 0.20f),
+    ).clip(shape)
 
 @Composable
 private fun NekoDeckDockSurface(

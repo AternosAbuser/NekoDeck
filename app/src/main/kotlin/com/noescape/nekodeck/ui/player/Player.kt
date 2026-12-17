@@ -197,6 +197,7 @@ import com.noescape.nekodeck.ui.player.immersive.ImmersivePlayerScreen
 import com.noescape.nekodeck.ui.screens.LOGIN_ROUTE
 import com.noescape.nekodeck.ui.screens.buildLoginRoute
 import com.noescape.nekodeck.ui.screens.settings.DarkMode
+import com.noescape.nekodeck.ui.theme.PlayerDarkAccent
 import com.noescape.nekodeck.ui.theme.PlayerColorExtractor
 import android.widget.Toast
 import com.materialkolor.ktx.toHct
@@ -2055,7 +2056,7 @@ private fun V8PlayerBackdrop(
     val backdropRequest = rememberOfflineArtworkImageRequest(currentUrl, V8BackdropArtworkSizePx)
     val blurRadius = 24.dp * (backdropBlurAmount.coerceIn(0, 100) / 100f)
     val scrim = remember(currentUrl != null) {
-        val top = if (currentUrl == null) Color(0xFF151929) else Color.Black.copy(alpha = 0.44f)
+        val top = if (currentUrl == null) PlayerDarkAccent else Color.Black.copy(alpha = 0.44f)
         Brush.verticalGradient(
             0f to top,
             0.58f to Color.Black.copy(alpha = 0.70f),

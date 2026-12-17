@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -25,9 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -60,7 +57,7 @@ import com.noescape.nekodeck.constants.NavigationBarMode
 import com.noescape.nekodeck.constants.SwipeSensitivityKey
 import com.noescape.nekodeck.ui.component.FloatingBarBlurBackground
 import com.noescape.nekodeck.ui.component.FloatingBarGlassBackground
-import com.noescape.nekodeck.ui.component.NekoDeckContinuousShape
+import com.noescape.nekodeck.ui.component.floatingSurface
 import com.noescape.nekodeck.ui.theme.PlayerColorExtractor
 import com.noescape.nekodeck.utils.rememberEnumPreference
 import com.noescape.nekodeck.utils.rememberPreference
@@ -202,10 +199,7 @@ private fun NewMiniPlayer(
         rememberMiniPlayerContentColors(
             useArtworkBackground = shouldUseArtworkBackground && backgroundPalette != null,
         )
-    val miniPlayerShape =
-        remember {
-            NekoDeckContinuousShape(26.dp)
-        }
+    val miniPlayerShape = MaterialTheme.shapes.large
     val constrainToNavigationWidth by remember {
         derivedStateOf { navigationProximityProvider() > 0f }
     }
@@ -227,13 +221,7 @@ private fun NewMiniPlayer(
                     .fillMaxWidth()
                     .height(MiniPlayerHeight)
                     .offset { IntOffset(offsetX.roundToInt(), 0) }
-                    .shadow(
-                        elevation = if (pureBlack) 12.dp else 8.dp,
-                        shape = RoundedCornerShape(26.dp),
-                        ambientColor = Color.Black.copy(alpha = 0.24f),
-                        spotColor = Color.Black.copy(alpha = 0.20f),
-                    )
-                    .clip(miniPlayerShape),
+                    .floatingSurface(miniPlayerShape, raised = pureBlack),
         ) {
             MiniPlayerBackground(
                 style = effectiveBackgroundStyle,
