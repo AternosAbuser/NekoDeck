@@ -102,6 +102,7 @@ import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.geometry.Offset
@@ -111,6 +112,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.graphics.shapes.Morph
 import androidx.graphics.shapes.RoundedPolygon
 import androidx.graphics.shapes.toPath
@@ -2392,7 +2394,8 @@ private fun V8PortraitContent(
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val contentPadding = v8PlayerGutter(maxWidth)
         val sectionGap = v8SectionGap(maxHeight)
-        val edgeGap = if (maxHeight < 760.dp) SonoraSpacing.Small else SonoraSpacing.Large
+        val topGap = if (maxHeight < 760.dp) SonoraSpacing.ExtraSmall else SonoraSpacing.Small
+        val bottomGap = if (maxHeight < 760.dp) SonoraSpacing.Small else SonoraSpacing.Large
 
         Column(
             modifier =
@@ -2401,13 +2404,13 @@ private fun V8PortraitContent(
                     .padding(horizontal = contentPadding),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.height(edgeGap))
+            Spacer(Modifier.height(topGap))
 
             V8Header(
                 title = stringResource(R.string.now_playing),
                 subtitle = subtitle,
                 foreground = foreground,
-                secondaryForeground = secondaryForeground,
+                secondaryForeground = foreground.copy(alpha = 0.64f),
             )
 
             Spacer(Modifier.height(sectionGap))
@@ -2422,7 +2425,7 @@ private fun V8PortraitContent(
                     canvasPrimaryUrl = canvasPrimaryUrl,
                     canvasFallbackUrl = canvasFallbackUrl,
                     isPlaying = isPlaying,
-                    size = minOf(maxWidth, maxHeight, 420.dp),
+                    size = minOf(maxWidth, maxHeight),
                 )
             }
 
@@ -2478,7 +2481,7 @@ private fun V8PortraitContent(
                 )
             }
 
-            Spacer(Modifier.height(edgeGap))
+            Spacer(Modifier.height(bottomGap))
         }
     }
 }
@@ -2624,7 +2627,12 @@ private fun V8Header(
     ) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleLarge,
+            style =
+                MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 14.sp,
+                    lineHeight = 18.sp,
+                    fontWeight = FontWeight.SemiBold,
+                ),
             color = foreground,
             textAlign = TextAlign.Center,
             maxLines = 1,
@@ -2633,7 +2641,12 @@ private fun V8Header(
         )
         Text(
             text = subtitle,
-            style = MaterialTheme.typography.titleMedium,
+            style =
+                MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 12.sp,
+                    lineHeight = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                ),
             color = secondaryForeground,
             textAlign = TextAlign.Center,
             maxLines = 1,
@@ -2656,12 +2669,31 @@ private fun V8Artwork(
     size: androidx.compose.ui.unit.Dp,
 ) {
     val artworkRequest = rememberOfflineArtworkImageRequest(artworkUrl)
-    val artworkShape = MaterialTheme.shapes.large
+    val artworkShape = remember { NekoDeckContinuousShape(28.dp) }
+    val reducedMotion = LocalAnimationsDisabled.current
+    val coverScale by animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0.88f,
+        animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.72f, stiffness = 380f),
+        label = "v8CoverScale",
+    )
+    val shadowElevation by animateDpAsState(
+        targetValue = if (isPlaying) 20.dp else 10.dp,
+        animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.72f, stiffness = 380f),
+        label = "v8CoverShadow",
+    )
     Box(
         modifier =
             Modifier
                 .size(size)
-                .clip(artworkShape)
+                .graphicsLayer {
+                    scaleX = coverScale
+                    scaleY = coverScale
+                }.shadow(
+                    elevation = shadowElevation,
+                    shape = artworkShape,
+                    ambientColor = Color.Black.copy(alpha = 0.45f),
+                    spotColor = Color.Black.copy(alpha = 0.45f),
+                ).clip(artworkShape)
                 .background(Color.White.copy(alpha = 0.08f))
                 .nekodeckGlassRim(artworkShape),
     ) {
@@ -2720,9 +2752,7 @@ private fun V8MetadataActions(
                             interactionSource = remember { MutableInteractionSource() },
                             onClick = onTitleClick,
                         )
-                        .fillMaxWidth()
-                        .heightIn(min = 48.dp)
-                        .wrapContentHeight(Alignment.Bottom),
+                        .fillMaxWidth(),
             )
             ClickableArtists(
                 artists = artists,
@@ -2733,7 +2763,7 @@ private fun V8MetadataActions(
                     fontWeight = FontWeight.Medium,
                 ),
                 color = foreground.copy(alpha = 0.72f),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).basicMarquee(),
+                modifier = Modifier.fillMaxWidth().basicMarquee(),
             )
         }
 
@@ -3080,15 +3110,15 @@ private fun V8VolumeControls(
         Icon(
             painter = painterResource(R.drawable.volume_off),
             contentDescription = stringResource(R.string.minimum_volume),
-            tint = secondaryForeground,
-            modifier = Modifier.size(22.dp),
+            tint = foreground.copy(alpha = 0.64f),
+            modifier = Modifier.size(20.dp),
         )
         V8FlatSlider(
             value = volume.coerceIn(0f, 1f),
             valueRange = 0f..1f,
             activeColor = foreground.copy(alpha = 0.86f),
             inactiveColor = foreground.copy(alpha = 0.24f),
-            trackHeight = 8.dp,
+            trackHeight = 4.dp,
             onValueChange = { onVolumeChange(it.coerceIn(0f, 1f)) },
             onValueChangeFinished = {},
             modifier =
@@ -3099,8 +3129,8 @@ private fun V8VolumeControls(
         Icon(
             painter = painterResource(R.drawable.volume_up),
             contentDescription = stringResource(R.string.maximum_volume),
-            tint = secondaryForeground,
-            modifier = Modifier.size(24.dp),
+            tint = foreground.copy(alpha = 0.64f),
+            modifier = Modifier.size(20.dp),
         )
     }
 }
@@ -3160,7 +3190,19 @@ private fun V8FlatSlider(
                 trackHeight = animatedTrackHeight,
             )
         },
-        modifier = modifier.height(48.dp),
+        modifier =
+            modifier
+                .layout { measurable, constraints ->
+                    val touchHeightPx = 48.dp.roundToPx()
+                    val visualHeightPx = 16.dp.roundToPx()
+                    val placeable = measurable.measure(
+                        constraints.copy(minHeight = touchHeightPx, maxHeight = touchHeightPx),
+                    )
+                    layout(placeable.width, visualHeightPx) {
+                        placeable.placeRelative(0, (visualHeightPx - placeable.height) / 2)
+                    }
+                }
+                .height(48.dp),
     )
 }
 
