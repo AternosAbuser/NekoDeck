@@ -124,10 +124,7 @@ class ResolveAudioStreamUseCase
             var preloadsToCancel: List<Deferred<ResolvedAudioStream>> = emptyList()
             val lease =
                 synchronized(inFlightLock) {
-                    cache[key]?.let { cached ->
-                        if (isFresh(cached)) return@synchronized ResolutionLease.Cached(cached)
-                        cache.remove(key, cached)
-                    }
+                    cachedStream(key)?.let { return@synchronized ResolutionLease.Cached(it) }
 
                     val requestedInFlightKey = InFlightKey(key, priority)
                     val alternateInFlightKey =
@@ -318,7 +315,17 @@ class ResolveAudioStreamUseCase
             if (request.allowModules && request.pinnedFormatId == null && moduleAudio.enabled()) {
                 return moduleAudio.peek(request.mediaId, request.moduleMetadata)?.toResolvedAudioStream()
             }
-            val key = request.cacheKey()
+            return cachedStream(request.cacheKey())
+        }
+
+        private fun cachedStream(key: CacheKey): ResolvedAudioStream? {
+            freshStream(key)?.let { return it }
+            val pinnedFormat = key.pinnedFormatId ?: return null
+            // A range reopen can pin the format selected by the original unpinned resolution.
+            return freshStream(key.copy(pinnedFormatId = null))?.takeIf { it.formatId == pinnedFormat }
+        }
+
+        private fun freshStream(key: CacheKey): ResolvedAudioStream? {
             val resolved = cache[key] ?: return null
             if (isFresh(resolved)) return resolved
             cache.remove(key, resolved)
