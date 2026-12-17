@@ -9,6 +9,7 @@ package com.noescape.nekodeck.ui.theme
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import android.graphics.Color as AndroidColor
 
@@ -91,6 +92,16 @@ object PlayerBackgroundColorUtils {
             0f to Color.Black.copy(alpha = 0.35f),
             1f to Color.Black.copy(alpha = 0.45f),
         )
+
+    fun buildV8ScrimStops(gradientColors: List<Color>): Array<Pair<Float, Color>> {
+        val coverLuminance = gradientColors.firstOrNull()?.luminance() ?: 0.35f
+        val extra = ((coverLuminance - 0.45f) / 0.55f).coerceIn(0f, 1f) * 0.14f
+        return arrayOf(
+            0f to Color.Black.copy(alpha = (0.44f + extra).coerceAtMost(0.62f)),
+            0.58f to Color.Black.copy(alpha = (0.70f + extra).coerceAtMost(0.84f)),
+            1f to Color.Black.copy(alpha = (0.90f + extra * 0.5f).coerceAtMost(0.96f)),
+        )
+    }
 
     private fun Color.toHsv(): FloatArray {
         val hsv = FloatArray(3)

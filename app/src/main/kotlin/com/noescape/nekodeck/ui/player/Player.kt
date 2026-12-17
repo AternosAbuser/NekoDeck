@@ -21,6 +21,7 @@ import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
@@ -1384,8 +1385,10 @@ fun BottomSheetPlayer(
                                 isMusicVideo = mediaMetadata?.isMusicVideo ?: false,
                             )
                         V8PlayerBackdrop(
-                            thumbnailUrl = v8SwapState.displayUrl.takeIf { backdropEnabled && !disableBlur },
+                            thumbnailUrl = v8SwapState.displayUrl,
                             backdropBlurAmount = backdropBlurAmount,
+                            gradientColors = gradientColors,
+                            glassAvailable = backdropEnabled && !disableBlur,
                         )
 
                         enrichedMetadata?.let { metadata ->
@@ -1678,8 +1681,10 @@ fun BottomSheetPlayer(
                                 isMusicVideo = mediaMetadata?.isMusicVideo ?: false,
                             )
                         V8PlayerBackdrop(
-                            thumbnailUrl = v8SwapState.displayUrl.takeIf { backdropEnabled && !disableBlur },
+                            thumbnailUrl = v8SwapState.displayUrl,
                             backdropBlurAmount = backdropBlurAmount,
+                            gradientColors = gradientColors,
+                            glassAvailable = backdropEnabled && !disableBlur,
                         )
 
                         enrichedMetadata?.let { metadata ->
@@ -2041,8 +2046,12 @@ private val LyricsCloseSpring = spring<Float>(dampingRatio = 1f, stiffness = 600
 private fun V8PlayerBackdrop(
     thumbnailUrl: String?,
     backdropBlurAmount: Int,
+    gradientColors: List<Color>,
+    glassAvailable: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val reducedMotion = LocalAnimationsDisabled.current
+    val surfaceColor = MaterialTheme.colorScheme.surface
     var currentUrl by remember(thumbnailUrl) {
         mutableStateOf(
             thumbnailUrl?.resize(
@@ -2053,40 +2062,43 @@ private fun V8PlayerBackdrop(
             ),
         )
     }
-    val backdropRequest = rememberOfflineArtworkImageRequest(currentUrl, V8BackdropArtworkSizePx)
-    val blurRadius = 24.dp * (backdropBlurAmount.coerceIn(0, 100) / 100f)
-    val scrim = remember(currentUrl != null) {
-        val top = if (currentUrl == null) PlayerDarkAccent else Color.Black.copy(alpha = 0.44f)
-        Brush.verticalGradient(
-            0f to top,
-            0.58f to Color.Black.copy(alpha = 0.70f),
-            1f to Color.Black,
-        )
+    val scrim = remember(gradientColors) {
+        Brush.verticalGradient(*com.noescape.nekodeck.ui.theme.PlayerBackgroundColorUtils.buildV8ScrimStops(gradientColors))
     }
 
-    Box(modifier.fillMaxSize().background(Color.Black)) {
-        if (backdropRequest != null) {
-            if (backdropBlurAmount > 0) {
-                com.noescape.nekodeck.ui.component.CachedBlurredArtwork(
-                    model = currentUrl,
-                    blurIntensity = (backdropBlurAmount.coerceIn(0, 100) / 100f).coerceAtLeast(0.15f),
-                    modifier = Modifier.matchParentSize(),
-                )
-            } else {
-                AsyncImage(
-                    model = backdropRequest,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.matchParentSize(),
-                    onState = { state ->
-                        if (state is coil3.compose.AsyncImagePainter.State.Error) {
-                            getNextFallbackUrl(currentUrl)?.let { currentUrl = it }
-                        }
-                    },
-                )
+    Box(modifier.fillMaxSize().background(surfaceColor)) {
+        if (glassAvailable && currentUrl != null) {
+            Crossfade(
+                targetState = currentUrl,
+                animationSpec = if (reducedMotion) snap() else tween(durationMillis = 300),
+                label = "v8BackdropCrossfade",
+                modifier = Modifier.matchParentSize(),
+            ) { url ->
+                val request = rememberOfflineArtworkImageRequest(url, V8BackdropArtworkSizePx)
+                if (request != null) {
+                    if (backdropBlurAmount > 0) {
+                        com.noescape.nekodeck.ui.component.CachedBlurredArtwork(
+                            model = url,
+                            blurIntensity = (backdropBlurAmount.coerceIn(0, 100) / 100f).coerceAtLeast(0.15f),
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        AsyncImage(
+                            model = request,
+                            contentDescription = null,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize(),
+                            onState = { state ->
+                                if (state is coil3.compose.AsyncImagePainter.State.Error) {
+                                    getNextFallbackUrl(url)?.let { currentUrl = it }
+                                }
+                            },
+                        )
+                    }
+                }
             }
+            Box(Modifier.matchParentSize().background(scrim))
         }
-        Box(Modifier.matchParentSize().background(scrim))
     }
 }
 
