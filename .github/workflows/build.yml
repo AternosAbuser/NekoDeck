@@ -277,6 +277,7 @@ jobs:
           if-no-files-found: error
 
       - name: Send APK to Telegram
+        shell: bash
         env:
           BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -285,33 +286,31 @@ jobs:
           APK_NAME: ${{ steps.variant.outputs.apk_name }}
           RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          python - << 'PY'
-          import os, requests, sys
-          bot = os.environ.get('BOT_TOKEN', '').strip()
-          chat = os.environ.get('CHAT_ID', '').strip()
-          if not bot or not chat:
-              print("Telegram secrets not configured; skipping.")
-              sys.exit(0)
-          topic = os.environ.get('TOPIC_ID')
-          apk_path = os.environ['APK_PATH']
-          apk_name = os.environ['APK_NAME']
-          run_url = os.environ['RUN_URL']
-          size_mb = os.path.getsize(apk_path) / (1024 * 1024)
-          caption = f"NekoDeck Release APK: {apk_name} ({size_mb:.1f} MB)\n{run_url}"
-          if size_mb <= 49.0:
-              data = {'chat_id': chat, 'caption': caption}
-              if topic:
-                  data['message_thread_id'] = topic
-              with open(apk_path, 'rb') as f:
-                  r = requests.post(f"https://api.telegram.org/bot{bot}/sendDocument", data=data, files={'document': (apk_name, f)})
-              print("sendDocument:", r.status_code, r.text[:200])
-          else:
-              data = {'chat_id': chat, 'text': f"Built {apk_name} ({size_mb:.1f} MB — exceeds 50 MB Bot API limit). Download from GitHub Actions:\n{run_url}"}
-              if topic:
-                  data['message_thread_id'] = topic
-              r = requests.post(f"https://api.telegram.org/bot{bot}/sendMessage", json=data)
-              print("sendMessage:", r.status_code, r.text[:200])
-          PY
+          set -euo pipefail
+          if [ -z "${BOT_TOKEN:-}" ] || [ -z "${CHAT_ID:-}" ] || [ ! -f "$APK_PATH" ]; then
+            echo "Skipping Telegram upload (missing token/chat_id or APK)."
+            exit 0
+          fi
+          SIZE_BYTES=$(stat -c%s "$APK_PATH")
+          SIZE_MB=$(awk "BEGIN {printf \"%.1f\", $SIZE_BYTES / 1048576}")
+          CAPTION="NekoDeck Release APK: ${APK_NAME} (${SIZE_MB} MB)
+          ${RUN_URL}"
+          if [ "$SIZE_BYTES" -le 51380224 ]; then
+            EXTRA_ARGS=()
+            if [ -n "${TOPIC_ID:-}" ]; then
+              EXTRA_ARGS+=(-F "message_thread_id=${TOPIC_ID}")
+            fi
+            curl -fsS -F "chat_id=${CHAT_ID}" -F "caption=${CAPTION}" "${EXTRA_ARGS[@]}" -F "document=@${APK_PATH}" \
+              "https://api.telegram.org/bot${BOT_TOKEN}/sendDocument"
+          else
+            MSG="Built ${APK_NAME} (${SIZE_MB} MB — exceeds 50 MB Bot API limit). Download from GitHub Actions: ${RUN_URL}"
+            EXTRA_ARGS=()
+            if [ -n "${TOPIC_ID:-}" ]; then
+              EXTRA_ARGS+=(-d "message_thread_id=${TOPIC_ID}")
+            fi
+            curl -fsS -X POST "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
+              -d "chat_id=${CHAT_ID}" "${EXTRA_ARGS[@]}" --data-urlencode "text=${MSG}"
+          fi
         continue-on-error: true
   
       - name: Publish Signed Release APK to Private R2
