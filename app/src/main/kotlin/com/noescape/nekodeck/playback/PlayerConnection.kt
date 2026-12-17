@@ -98,6 +98,15 @@ class PlayerConnection(
     private var dismissedPlaybackError: PlaybackException? = null
     val waitingForNetworkConnection = service.waitingForNetworkConnection
     val queueRestoreCompleted = service.queueRestoreCompleted
+    val activeSteer = service.activeSteer
+
+    fun applySteer(profile: com.noescape.nekodeck.ml.SteerProfile) {
+        service.applySteer(profile)
+    }
+
+    fun clearSteer() {
+        service.clearSteer()
+    }
 
     internal val canvasNetworkAllowed = service.canvasPlaybackUseCase.policy
         .map { it.networkAllowed }

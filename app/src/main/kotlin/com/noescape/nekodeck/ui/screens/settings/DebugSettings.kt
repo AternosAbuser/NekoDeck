@@ -49,6 +49,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -219,6 +220,38 @@ fun DebugSettings(navController: NavController) {
                         },
                         onClick = { navController.navigate("settings/logcat") },
                     )
+                }
+            }
+
+            // TODO remove in Task 3: temporary Steer test hook
+            if (playerConnection != null) {
+                val activeSteer by playerConnection.activeSteer.collectAsState()
+                val currentMetadata by playerConnection.mediaMetadata.collectAsState()
+                PreferenceGroup(title = "Steer test (TODO remove in Task 3)") {
+                    com.noescape.nekodeck.ml.SteerChipPreset.entries.forEach { preset ->
+                        item {
+                            PreferenceEntry(
+                                title = { Text(preset.label) },
+                                description = if (activeSteer?.id?.contains(preset.name, ignoreCase = true) == true) "Active" else null,
+                                onClick = {
+                                    val profile =
+                                        com.noescape.nekodeck.ml.SteerPresets.fromChip(
+                                            preset = preset,
+                                            currentSongTitle = currentMetadata?.title,
+                                            currentArtistIds = currentMetadata?.artists?.mapNotNull { it.id }.orEmpty(),
+                                        )
+                                    playerConnection.applySteer(profile)
+                                },
+                            )
+                        }
+                    }
+                    item {
+                        PreferenceEntry(
+                            title = { Text("Clear steer") },
+                            description = activeSteer?.let { "Active: ${it.label} (${it.maxTracksRemaining} left)" } ?: "No active steer",
+                            onClick = { playerConnection.clearSteer() },
+                        )
+                    }
                 }
             }
 

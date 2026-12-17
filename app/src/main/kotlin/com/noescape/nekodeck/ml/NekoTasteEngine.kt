@@ -147,6 +147,7 @@ class NekoTasteEngine @Inject constructor(
 
     private val boostedIds = LinkedHashSet<String>()
     private val dismissedIds = LinkedHashSet<String>()
+    private val steerSuppressedSkipIds = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private var cachedDiscoveryKey: String? = null
     private var cachedDiscoverySongs: List<Song> = emptyList()
     private var cachedDiscoveryAtMs: Long = 0L
@@ -211,6 +212,10 @@ class NekoTasteEngine @Inject constructor(
         _snapshot.value = computed
     }
 
+    fun markSteerSessionSkip(songId: String) {
+        steerSuppressedSkipIds.add(songId)
+    }
+
     suspend fun recordFeedback(
         songId: String,
         positive: Boolean,
@@ -258,7 +263,10 @@ class NekoTasteEngine @Inject constructor(
             val durationMs = (song.duration.coerceAtLeast(1) * 1000L).toFloat()
             val playMs = ev.event.playTime
             val completion = (playMs.toFloat() / durationMs).coerceIn(0f, 1.2f)
-            val isEarlySkip = song.duration > 45 && playMs in 1L until SKIP_THRESHOLD_MS
+            val isEarlySkip =
+                song.duration > 45 &&
+                    playMs in 1L until SKIP_THRESHOLD_MS &&
+                    song.id !in steerSuppressedSkipIds
             val isSavedOrLiked = song.liked || song.inLibrary != null
 
             if (isEarlySkip) {

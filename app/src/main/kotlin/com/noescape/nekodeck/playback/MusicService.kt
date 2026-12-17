@@ -200,6 +200,9 @@ import com.noescape.nekodeck.db.entities.FormatEntity
 import com.noescape.nekodeck.db.entities.RelatedSongMap
 import com.noescape.nekodeck.db.entities.Song
 import com.noescape.nekodeck.db.entities.SongEntity
+import com.noescape.nekodeck.ml.NekoTasteEngine
+import com.noescape.nekodeck.ml.SteerProfile
+import kotlinx.coroutines.flow.StateFlow
 import com.noescape.nekodeck.di.DownloadCache
 import com.noescape.nekodeck.di.PlayerCache
 import com.noescape.nekodeck.extensions.SilentHandler
@@ -354,6 +357,12 @@ class MusicService :
 
     @Inject
     lateinit var sponsorBlockPlaybackController: SponsorBlockPlaybackController
+
+    @Inject
+    lateinit var nekoTasteEngine: NekoTasteEngine
+
+    private val steerController = SteerSessionController()
+    val activeSteer: StateFlow<SteerProfile?> get() = steerController.activeSteer
 
     private var playbackPreloadConfiguration: PlaybackPreloadConfiguration? = null
 
@@ -4100,6 +4109,7 @@ class MusicService :
         }
 
         clearAutomix()
+        steerController.onExplicitQueueStarted()
         initialQueueJob = scope.launch(SilentHandler) {
             val hideExplicit = dataStore.get(HideExplicitKey, false)
             val hideVideo = dataStore.get(HideVideoKey, false)
@@ -4545,6 +4555,78 @@ class MusicService :
         }
     }
 
+    fun applySteer(profile: SteerProfile) {
+        if (isTogetherGuestSession()) return
+        ensureScopesActive()
+        cancelInfiniteQueueBootstrap()
+        recommendationBuffer = emptyList()
+        val generation = ++infiniteQueueGeneration
+        val metadataSnapshot = currentMediaMetadata.value ?: player.currentMetadata
+        steerController.applySteer(profile, scope) { activeProfile ->
+            val seedSong =
+                metadataSnapshot?.let { meta ->
+                    Song(
+                        song = meta.toSongEntity(),
+                        artists =
+                            meta.artists.mapIndexed { idx, artist ->
+                                com.noescape.nekodeck.db.entities.ArtistEntity(
+                                    id = artist.id ?: "steer_${meta.id}_$idx",
+                                    name = artist.name,
+                                    thumbnailUrl = artist.thumbnailUrl,
+                                )
+                            },
+                    )
+                }
+            val steeredSongs =
+                withContext(Dispatchers.IO) {
+                    nekoTasteEngine.generateSteeredQueue(
+                        steer = activeProfile,
+                        seedSong = seedSong,
+                        limit = 18,
+                    )
+                }
+            if (generation != infiniteQueueGeneration ||
+                steerController.activeSteer.value?.id != activeProfile.id ||
+                isTogetherGuestSession()
+            ) return@applySteer
+            val currentId = player.currentMediaItem?.mediaId
+            val manualIds =
+                (0 until player.mediaItemCount)
+                    .mapNotNull { idx ->
+                        val item = player.getMediaItemAt(idx)
+                        if (!item.isQueueRecommendation) item.mediaId else null
+                    }.toSet()
+            val additions =
+                steeredSongs
+                    .asSequence()
+                    .filter { it.id != currentId && it.id !in manualIds }
+                    .map { it.toMediaItem().withQueueEntry(recommended = true) }
+                    .toList()
+                    .filterPlaybackContent(
+                        hideExplicit = dataStore.get(HideExplicitKey, false),
+                        hideVideo = dataStore.get(HideVideoKey, false),
+                    )
+            if (additions.isNotEmpty()) {
+                replaceUpcomingRecommendations(additions)
+            }
+        }
+    }
+
+    fun clearSteer() {
+        ensureScopesActive()
+        cancelInfiniteQueueBootstrap()
+        recommendationBuffer = emptyList()
+        recommendationQueue = null
+        ++infiniteQueueGeneration
+        steerController.clearSteer(scope) {
+            val queuePlayer = queueEditPlayer()
+            removeQueueWindows(queuePlayer, upcomingRecommendationWindows(queuePlayer))
+            if (dataStore.get(AutoLoadMoreKey, true)) {
+                onInfiniteQueueEnabled()
+            }
+        }
+    }
+
     fun onInfiniteQueueEnabled() {
         val metadata = player.currentMetadata ?: return
         if (metadata.isPodcast || isCurrentPlaybackItemLocal(metadata) || isTogetherGuestSession()) return
@@ -4557,9 +4639,43 @@ class MusicService :
         val recommendationVersion = recommendationGeneration
         val seedId = metadata.id
         val source = currentQueue
+        val activeSteerSnapshot = steerController.activeSteer.value
         infiniteQueueLoading.value = true
         infiniteQueueJob = scope.launch {
             try {
+                if (activeSteerSnapshot != null) {
+                    val seedSong =
+                        Song(
+                            song = metadata.toSongEntity(),
+                            artists =
+                                metadata.artists.mapIndexed { idx, artist ->
+                                    com.noescape.nekodeck.db.entities.ArtistEntity(
+                                        id = artist.id ?: "steer_${metadata.id}_$idx",
+                                        name = artist.name,
+                                        thumbnailUrl = artist.thumbnailUrl,
+                                    )
+                                },
+                        )
+                    val steeredItems =
+                        withContext(Dispatchers.IO) {
+                            nekoTasteEngine
+                                .generateSteeredQueue(steer = activeSteerSnapshot, seedSong = seedSong, limit = 15)
+                                .map { it.toMediaItem().withQueueEntry(recommended = true) }
+                                .filterPlaybackContent(dataStore.get(HideExplicitKey, false), dataStore.get(HideVideoKey, false))
+                        }
+                    if (generation != infiniteQueueGeneration ||
+                        recommendationVersion != recommendationGeneration ||
+                        currentQueue !== source ||
+                        !dataStore.get(AutoLoadMoreKey, true) ||
+                        isTogetherGuestSession()
+                    ) return@launch
+                    val known = (0 until player.mediaItemCount).mapTo(mutableSetOf()) { player.getMediaItemAt(it).mediaId }
+                    val additions = steeredItems.filter { known.add(it.mediaId) }.map { it.withQueueEntry(recommended = true) }
+                    val resumeAfterEnd = player.playbackState == Player.STATE_ENDED && player.playWhenReady
+                    appendRecommendations(additions)
+                    if (resumeAfterEnd && player.hasNextMediaItem()) player.seekToNextMediaItem()
+                    return@launch
+                }
                 val queue = active
                     ?: YouTubeQueue(WatchEndpoint(videoId = seedId), followAutomixPreview = true)
                 val buffered = recommendationBuffer
@@ -6785,6 +6901,15 @@ class MusicService :
         historyThresholdJob?.cancel()
         historyThresholdJob = null
         flushCurrentHistoryPlayedTime()
+        val prevHistoryId = currentHistoryMediaId
+        if (steerController.activeSteer.value != null &&
+            prevHistoryId != null &&
+            prevHistoryId != normalizedMediaId &&
+            currentHistoryAccumulatedPlayMs in 1L until 30_000L
+        ) {
+            steerController.recordSessionSkip(prevHistoryId)
+            nekoTasteEngine.markSteerSessionSkip(prevHistoryId)
+        }
         enqueueCurrentHistorySessionForFinalization()
 
         currentHistorySessionToken = ++nextHistorySessionToken
@@ -7074,6 +7199,10 @@ class MusicService :
 
         scrobbleManager?.onSongStop()
 
+        if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && mediaItem?.isQueueRecommendation == true) {
+            steerController.onRecommendedTrackEntered()
+        }
+
         if (!suppressAutoPlayback &&
             !timelineEmpty &&
             currentMediaMetadata.value?.isPodcast != true &&
@@ -7084,6 +7213,10 @@ class MusicService :
                 (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && player.repeatMode == REPEAT_MODE_OFF))
         ) {
             extendExplicitQueue()
+        }
+
+        if (reason != Player.MEDIA_ITEM_TRANSITION_REASON_REPEAT && mediaItem?.isQueueRecommendation == true) {
+            steerController.onRecommendedTrackEntered()
         }
 
         if (!suppressAutoPlayback &&
@@ -8894,6 +9027,7 @@ class MusicService :
 
     override fun onDestroy() {
         binder.release()
+        steerController.onServiceDestroy()
         equalizerPlaybackController.detach(this)
         sponsorBlockPlaybackController.detach()
         discordServiceStopping = true
