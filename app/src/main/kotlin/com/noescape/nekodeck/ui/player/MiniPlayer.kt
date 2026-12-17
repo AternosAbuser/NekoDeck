@@ -57,7 +57,7 @@ import com.noescape.nekodeck.constants.NavigationBarMode
 import com.noescape.nekodeck.constants.SwipeSensitivityKey
 import com.noescape.nekodeck.ui.component.FloatingBarBlurBackground
 import com.noescape.nekodeck.ui.component.FloatingBarGlassBackground
-import com.noescape.nekodeck.ui.component.floatingSurface
+import com.noescape.nekodeck.ui.component.floatingDockRimAndGlow
 import com.noescape.nekodeck.ui.theme.PlayerColorExtractor
 import com.noescape.nekodeck.utils.rememberEnumPreference
 import com.noescape.nekodeck.utils.rememberPreference
@@ -221,7 +221,11 @@ private fun NewMiniPlayer(
                     .fillMaxWidth()
                     .height(MiniPlayerHeight)
                     .offset { IntOffset(offsetX.roundToInt(), 0) }
-                    .floatingSurface(miniPlayerShape, raised = pureBlack),
+                    .floatingDockRimAndGlow(
+                        shape = miniPlayerShape,
+                        accentColor = backgroundPalette?.first ?: MaterialTheme.colorScheme.primary,
+                        raised = pureBlack,
+                    ),
         ) {
             MiniPlayerBackground(
                 style = effectiveBackgroundStyle,

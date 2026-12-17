@@ -32,6 +32,19 @@ internal enum class DevicePerformanceTier {
 
 internal val LocalVisualEffects = compositionLocalOf { VisualEffects.Tonal }
 internal val LocalDevicePerformanceTier = compositionLocalOf { DevicePerformanceTier.BALANCED }
+internal val LocalContourGlowEnabled = compositionLocalOf { true }
+internal val LocalPowerSaveMode = compositionLocalOf { false }
+
+internal fun shouldAnimateContourGlow(
+    contourGlowEnabled: Boolean,
+    animationsDisabled: Boolean,
+    powerSaveMode: Boolean,
+    tier: DevicePerformanceTier,
+): Boolean =
+    contourGlowEnabled &&
+        !animationsDisabled &&
+        !powerSaveMode &&
+        tier != DevicePerformanceTier.LOW
 
 @Composable
 internal fun rememberPowerSaveMode(): Boolean {

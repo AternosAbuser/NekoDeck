@@ -5,19 +5,52 @@
  */
 package com.noescape.nekodeck.ui.component
 
+import android.graphics.Matrix as AndroidMatrix
+import android.graphics.SweepGradient
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.changedToDownIgnoreConsumed
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.noescape.nekodeck.LocalAnimationsDisabled
+import com.noescape.nekodeck.ui.theme.LocalContourGlowEnabled
+import com.noescape.nekodeck.ui.theme.LocalDevicePerformanceTier
+import com.noescape.nekodeck.ui.theme.LocalPowerSaveMode
+import com.noescape.nekodeck.ui.theme.SonoraMotion
+import com.noescape.nekodeck.ui.theme.shouldAnimateContourGlow
+import kotlinx.coroutines.launch
 
 /**
  * Non-composable, drawWithCache-backed directional liquid-glass specular rim.
@@ -147,3 +180,165 @@ fun Modifier.nekodeckLightweightGlass(
         rimIntensity = rimIntensity,
     )
 }
+
+/**
+ * ColorOS-inspired Contour Glow:
+ * - Soft 1.25dp outline glow following [shape]
+ * - Optional ~5s low-opacity edge shimmer (disabled in reduced motion, power-save, or low-tier)
+ * - Optional radial touch glow from press point, fading out in the draw phase
+ */
+fun Modifier.contourGlow(
+    shape: Shape,
+    accentColor: Color? = null,
+    shimmer: Boolean = true,
+    touchGlow: Boolean = false,
+    width: Dp = 1.25.dp,
+    intensity: Float = 1f,
+): Modifier = composed {
+    val contourEnabled = LocalContourGlowEnabled.current
+    if (!contourEnabled) {
+        return@composed this
+    }
+    val animationsDisabled = LocalAnimationsDisabled.current
+    val powerSaveMode = LocalPowerSaveMode.current
+    val performanceTier = LocalDevicePerformanceTier.current
+    val resolvedAccent = accentColor ?: MaterialTheme.colorScheme.primary
+
+    val animateShimmer =
+        shimmer &&
+            shouldAnimateContourGlow(
+                contourGlowEnabled = contourEnabled,
+                animationsDisabled = animationsDisabled,
+                powerSaveMode = powerSaveMode,
+                tier = performanceTier,
+            )
+
+    val shimmerState: State<Float>? =
+        if (animateShimmer) {
+            val transition = rememberInfiniteTransition(label = "contourGlowShimmer")
+            transition.animateFloat(
+                initialValue = 0f,
+                targetValue = 1f,
+                animationSpec =
+                    infiniteRepeatable(
+                        animation =
+                            tween(
+                                durationMillis = SonoraMotion.ContourShimmerDurationMs,
+                                easing = LinearEasing,
+                            ),
+                        repeatMode = RepeatMode.Restart,
+                    ),
+                label = "contourGlowAngle",
+            )
+        } else {
+            null
+        }
+
+    val animateTouch = touchGlow && !animationsDisabled
+    val touchScope = if (animateTouch) rememberCoroutineScope() else null
+    val touchAlpha = if (animateTouch) remember { Animatable(0f) } else null
+    var touchOffset by remember { mutableStateOf(Offset.Unspecified) }
+
+    val pointerModifier =
+        if (animateTouch && touchScope != null && touchAlpha != null) {
+            Modifier.pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                        val downChange = event.changes.firstOrNull { it.changedToDownIgnoreConsumed() }
+                        if (downChange != null) {
+                            touchOffset = downChange.position
+                            touchScope.launch {
+                                touchAlpha.snapTo(1f)
+                                touchAlpha.animateTo(0f, animationSpec = SonoraMotion.glowSpring())
+                            }
+                        }
+                    }
+                }
+            }
+        } else {
+            Modifier
+        }
+
+    this
+        .then(pointerModifier)
+        .drawWithCache {
+            val strokePx = width.toPx().coerceAtLeast(1f)
+            val outline = shape.createOutline(size, layoutDirection, this)
+            val clipOutlinePath = Path().apply { addOutline(outline) }
+            val stroke = Stroke(width = strokePx)
+            val clamped = intensity.coerceIn(0f, 1.5f)
+            val staticBrush =
+                Brush.linearGradient(
+                    colors =
+                        listOf(
+                            resolvedAccent.copy(alpha = (0.34f * clamped).coerceIn(0f, 1f)),
+                            resolvedAccent.copy(alpha = (0.14f * clamped).coerceIn(0f, 1f)),
+                            resolvedAccent.copy(alpha = (0.28f * clamped).coerceIn(0f, 1f)),
+                        ),
+                )
+            val shimmerMatrix = AndroidMatrix()
+            val shimmerShader =
+                SweepGradient(
+                    size.width * 0.5f,
+                    size.height * 0.5f,
+                    intArrayOf(
+                        resolvedAccent.copy(alpha = (0.14f * clamped).coerceIn(0f, 1f)).toArgb(),
+                        resolvedAccent.copy(alpha = (0.56f * clamped).coerceIn(0f, 1f)).toArgb(),
+                        resolvedAccent.copy(alpha = (0.14f * clamped).coerceIn(0f, 1f)).toArgb(),
+                        resolvedAccent.copy(alpha = (0.14f * clamped).coerceIn(0f, 1f)).toArgb(),
+                    ),
+                    floatArrayOf(0f, 0.16f, 0.34f, 1f),
+                )
+            val shimmerBrush = ShaderBrush(shimmerShader)
+
+            onDrawWithContent {
+                drawContent()
+                if (animateShimmer && shimmerState != null) {
+                    shimmerMatrix.setRotate(shimmerState.value * 360f, size.width * 0.5f, size.height * 0.5f)
+                    shimmerShader.setLocalMatrix(shimmerMatrix)
+                    drawOutline(outline = outline, brush = shimmerBrush, style = stroke)
+                } else {
+                    drawOutline(outline = outline, brush = staticBrush, style = stroke)
+                }
+                if (touchAlpha != null && touchAlpha.value > 0.005f && touchOffset != Offset.Unspecified) {
+                    val alpha = touchAlpha.value
+                    val radius = size.maxDimension.coerceAtLeast(1f) * 0.65f
+                    clipPath(clipOutlinePath) {
+                        drawRect(
+                            brush =
+                                Brush.radialGradient(
+                                    colors =
+                                        listOf(
+                                            resolvedAccent.copy(alpha = 0.34f * alpha),
+                                            Color.Transparent,
+                                        ),
+                                    center = touchOffset,
+                                    radius = radius,
+                                ),
+                        )
+                    }
+                }
+            }
+        }
+}
+
+@Composable
+fun Modifier.floatingDockRimAndGlow(
+    shape: Shape,
+    accentColor: Color = MaterialTheme.colorScheme.primary,
+    raised: Boolean = false,
+): Modifier =
+    this
+        .shadow(
+            elevation = if (raised) 12.dp else 8.dp,
+            shape = shape,
+            ambientColor = Color.Black.copy(alpha = 0.24f),
+            spotColor = Color.Black.copy(alpha = 0.20f),
+        ).clip(shape)
+        .contourGlow(
+            shape = shape,
+            accentColor = accentColor,
+            shimmer = true,
+            width = 1.25.dp,
+        )

@@ -73,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.noescape.nekodeck.R
+import com.noescape.nekodeck.ui.component.contourGlow
 import com.noescape.nekodeck.utils.joinByBullet
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
@@ -292,6 +293,16 @@ private fun QueueSongRow(
         shapes = shapes,
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth()
+            .then(
+                if (entry.current) {
+                    Modifier.contourGlow(
+                        shape = shapes.shape,
+                        shimmer = false,
+                    )
+                } else {
+                    Modifier
+                },
+            )
             .semantics { customActions = accessibility },
         colors = ListItemDefaults.segmentedColors(containerColor = container),
         leadingContent = {

@@ -92,6 +92,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.CompositionLocalProvider
 import com.noescape.nekodeck.ui.component.LocalMenuState
 import com.noescape.nekodeck.ui.component.NekoDeckContinuousShape
+import com.noescape.nekodeck.ui.component.contourGlow
 import com.noescape.nekodeck.ui.component.fadingMarquee
 import com.noescape.nekodeck.ui.component.nekodeckGlassRim
 import androidx.compose.runtime.rememberCoroutineScope
@@ -2676,12 +2677,12 @@ private fun V8Artwork(
     val reducedMotion = LocalAnimationsDisabled.current
     val coverScale by animateFloatAsState(
         targetValue = if (isPlaying) 1f else 0.88f,
-        animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.72f, stiffness = 380f),
+        animationSpec = if (reducedMotion) snap() else com.noescape.nekodeck.ui.theme.SonoraMotion.coverSpring(),
         label = "v8CoverScale",
     )
     val shadowElevation by animateDpAsState(
         targetValue = if (isPlaying) 20.dp else 10.dp,
-        animationSpec = if (reducedMotion) snap() else spring(dampingRatio = 0.72f, stiffness = 380f),
+        animationSpec = if (reducedMotion) snap() else com.noescape.nekodeck.ui.theme.SonoraMotion.coverSpring(),
         label = "v8CoverShadow",
     )
     Box(
@@ -3034,7 +3035,13 @@ internal fun V8TransportControls(
                     .graphicsLayer {
                         scaleX = playScale
                         scaleY = playScale
-                    }.nekodeckGlassRim(playShape, intensity = 0.55f),
+                    }.nekodeckGlassRim(playShape, intensity = 0.55f)
+                    .contourGlow(
+                        shape = playShape,
+                        accentColor = PlayerDarkAccent,
+                        shimmer = false,
+                        touchGlow = true,
+                    ),
         ) {
             Box(
                 modifier = Modifier.fillMaxSize(),
@@ -3242,7 +3249,7 @@ private fun V8FlatSlider(
     val animationsDisabled = LocalAnimationsDisabled.current
     val animatedTrackHeight by animateDpAsState(
         targetValue = if (isDragged) draggedTrackHeight else trackHeight,
-        animationSpec = if (animationsDisabled) snap() else spring(dampingRatio = 0.8f, stiffness = 420f),
+        animationSpec = if (animationsDisabled) snap() else com.noescape.nekodeck.ui.theme.SonoraMotion.buttonSpring(),
         label = "v8SeekTrackHeight",
     )
     val safeEnd = valueRange.endInclusive.coerceAtLeast(valueRange.start + 1f)

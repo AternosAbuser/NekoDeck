@@ -286,6 +286,11 @@ fun AppearanceSettings(navController: NavController) {
         }
     }
     val (disableBlur, onDisableBlurChange) = rememberPreference(DisableBlurKey, defaultValue = false)
+    val (contourGlowEnabled, onContourGlowChange) =
+        rememberPreference(
+            key = com.noescape.nekodeck.constants.ContourGlowEnabledKey,
+            defaultValue = true,
+        )
     val (liquidGlassQuality, onLiquidGlassQualityChange) =
         rememberEnumPreference(
             key = LiquidGlassQualityKey,
@@ -749,6 +754,16 @@ fun AppearanceSettings(navController: NavController) {
                                     LiquidGlassQuality.REFRACTIVE -> "Refractive"
                                 }
                             },
+                        )
+                    }
+
+                    item {
+                        SwitchPreference(
+                            title = { Text("Contour Glow") },
+                            description = "Soft edge glow and touch highlights",
+                            icon = { Icon(painterResource(R.drawable.auto_awesome), null) },
+                            checked = contourGlowEnabled,
+                            onCheckedChange = onContourGlowChange,
                         )
                     }
 

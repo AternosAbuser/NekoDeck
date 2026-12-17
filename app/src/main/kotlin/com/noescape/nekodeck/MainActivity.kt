@@ -231,7 +231,9 @@ import com.noescape.nekodeck.constants.LiquidGlassQuality
 import com.noescape.nekodeck.constants.LiquidGlassQualityKey
 import com.noescape.nekodeck.constants.MiniPlayerBackgroundStyle
 import com.noescape.nekodeck.constants.MiniPlayerBackgroundStyleKey
+import com.noescape.nekodeck.ui.theme.LocalContourGlowEnabled
 import com.noescape.nekodeck.ui.theme.LocalDevicePerformanceTier
+import com.noescape.nekodeck.ui.theme.LocalPowerSaveMode
 import com.noescape.nekodeck.ui.theme.LocalVisualEffects
 import com.noescape.nekodeck.ui.theme.VisualEffects
 import com.noescape.nekodeck.ui.theme.rememberDevicePerformanceTier
@@ -844,6 +846,10 @@ class MainActivity : ComponentActivity() {
             val devicePerformanceTier = rememberDevicePerformanceTier()
             val disableAnimations = disableAnimationsPreference || powerSaveMode
             val disableBlur by rememberPreference(DisableBlurKey, defaultValue = false)
+            val contourGlowEnabled by rememberPreference(
+                com.noescape.nekodeck.constants.ContourGlowEnabledKey,
+                defaultValue = true,
+            )
             val liquidGlassQuality by rememberEnumPreference(LiquidGlassQualityKey, defaultValue = LiquidGlassQuality.AUTO)
             val visualEffects =
                 visualEffectsFor(
@@ -1692,7 +1698,9 @@ class MainActivity : ComponentActivity() {
                     CompositionLocalProvider(
                         LocalHapticFeedback provides customHaptic,
                         LocalAnimationsDisabled provides disableAnimations,
+                        LocalContourGlowEnabled provides contourGlowEnabled,
                         LocalDevicePerformanceTier provides devicePerformanceTier,
+                        LocalPowerSaveMode provides powerSaveMode,
                         LocalVisualEffects provides visualEffects,
                         LocalDatabase provides database,
                         LocalContentColor provides if (pureBlack) Color.White else contentColorFor(MaterialTheme.colorScheme.surface),

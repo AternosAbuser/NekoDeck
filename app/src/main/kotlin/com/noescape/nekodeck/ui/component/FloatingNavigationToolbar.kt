@@ -134,7 +134,7 @@ fun FloatingNavigationToolbar(
                         Modifier
                             .weight(1f)
                             .fillMaxHeight()
-                            .floatingSurface(pillShape, raised = isDark),
+                            .floatingDockRimAndGlow(pillShape, raised = isDark),
                 ) {
                     NekoDeckDockSurface(
                         backgroundStyle = backgroundStyle,
@@ -253,7 +253,14 @@ fun FloatingNavigationToolbar(
                     modifier =
                         Modifier
                             .size(NavigationBarHeight)
-                            .floatingSurface(pillShape, raised = isDark)
+                            .floatingDockRimAndGlow(pillShape, raised = isDark)
+                            .then(
+                                if (searchSelected) {
+                                    Modifier.contourGlow(shape = pillShape, shimmer = false)
+                                } else {
+                                    Modifier
+                                },
+                            )
                             .selectable(selected = searchSelected, role = Role.Tab, onClick = onSearchClick)
                             .semantics { contentDescription = searchTitle },
                     contentAlignment = Alignment.Center,
@@ -368,14 +375,22 @@ private fun NekoDeckDockTab(
     )
     val iconScale by animateFloatAsState(
         targetValue = if (selected) 1.05f else 0.96f,
-        animationSpec = if (animationsDisabled) snap() else spring(dampingRatio = 0.88f, stiffness = 780f),
+        animationSpec = if (animationsDisabled) snap() else com.noescape.nekodeck.ui.theme.SonoraMotion.buttonSpring(),
         label = "nekodeckDockTabScale",
     )
     val interactionSource = remember { MutableInteractionSource() }
+    val tabShape = remember { NekoDeckContinuousShape(percent = 50) }
 
     Column(
         modifier =
             modifier
+                .then(
+                    if (selected) {
+                        Modifier.contourGlow(shape = tabShape, shimmer = false)
+                    } else {
+                        Modifier
+                    },
+                )
                 .selectable(
                     selected = selected,
                     interactionSource = interactionSource,

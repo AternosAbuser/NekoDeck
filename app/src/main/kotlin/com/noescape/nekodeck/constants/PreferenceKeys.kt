@@ -93,6 +93,7 @@ val AodTrueAmbientModeKey = booleanPreferencesKey("aodTrueAmbientMode")
 val AodAutoStartScreenOffKey = booleanPreferencesKey("aodAutoStartScreenOff")
 val SeekExtraSeconds = booleanPreferencesKey("seekExtraSeconds")
 val DisableBlurKey = booleanPreferencesKey("disableBlur")
+val ContourGlowEnabledKey = booleanPreferencesKey("contourGlowEnabled")
 val LiquidGlassQualityKey = stringPreferencesKey("liquidGlassQuality")
 val BlurRadiusKey = floatPreferencesKey("blurRadius")
 
