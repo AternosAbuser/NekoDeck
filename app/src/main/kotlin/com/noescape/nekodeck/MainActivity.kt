@@ -45,6 +45,7 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.focusable
@@ -1947,11 +1948,10 @@ class MainActivity : ComponentActivity() {
                                                                         ),
                                                                 contentAlignment = Alignment.Center,
                                                             ) {
-                                                                Icon(
-                                                                    painter = painterResource(R.drawable.about_appbar),
+                                                                Image(
+                                                                    painter = painterResource(R.drawable.ic_neko_mascot),
                                                                     contentDescription = null,
-                                                                    tint = MaterialTheme.colorScheme.onPrimary,
-                                                                    modifier = Modifier.size(22.dp),
+                                                                    modifier = Modifier.size(24.dp),
                                                                 )
                                                             }
                                                             Spacer(Modifier.width(9.dp))
