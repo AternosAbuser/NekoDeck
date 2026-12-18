@@ -86,7 +86,7 @@ fun FloatingBarGlassBackground(
                 pureBlack = pureBlack,
                 modifier = Modifier.matchParentSize(),
                 tint = surfaceColor,
-                blurRadius = 24.dp,
+                blurRadius = 16.dp,
                 tintAlpha = 0.50f,
             )
             Box(
@@ -134,10 +134,10 @@ fun FloatingBarGlassBackground(
                 backgroundColor(surfaceColor)
                 tint(surfaceColor.copy(alpha = 0.50f))
                 optics(
-                    refractionStrength = 0.55f,
-                    refractionDisplacement = 4.dp,
-                    blurRadius = 28.dp,
-                    refractionProfile = RefractionProfile.Edge(8.dp),
+                    refractionStrength = 0.50f,
+                    refractionDisplacement = 3.dp,
+                    blurRadius = 18.dp,
+                    refractionProfile = RefractionProfile.Edge(6.dp),
                 )
                 contrast(0.02f)
                 specularIntensity(if (artworkGlass) 0.80f else 0.58f)
@@ -176,12 +176,15 @@ fun FloatingBarGlassBackground(
 @Composable
 internal fun floatingGlassTextShadow(enabled: Boolean): Shadow? {
     if (!enabled) return null
-    return with(LocalDensity.current) {
-        Shadow(
-            color = Color.Black.copy(alpha = 0.45f),
-            offset = Offset(0f, 1.dp.toPx()),
-            blurRadius = 2.dp.toPx(),
-        )
+    val density = LocalDensity.current
+    return remember(density) {
+        with(density) {
+            Shadow(
+                color = Color.Black.copy(alpha = 0.45f),
+                offset = Offset(0f, 1.dp.toPx()),
+                blurRadius = 2.dp.toPx(),
+            )
+        }
     }
 }
 

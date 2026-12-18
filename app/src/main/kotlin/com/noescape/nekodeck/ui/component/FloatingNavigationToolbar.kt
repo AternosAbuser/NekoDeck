@@ -335,13 +335,6 @@ fun FloatingNavigationToolbar(
                         Modifier
                             .size(NavigationBarHeight)
                             .floatingDockRimAndGlow(pillShape, raised = isDark)
-                            .then(
-                                if (searchSelected) {
-                                    Modifier.contourGlow(shape = pillShape, shimmer = false)
-                                } else {
-                                    Modifier
-                                },
-                            )
                             .selectable(selected = searchSelected, role = Role.Tab, onClick = onSearchClick)
                             .semantics { contentDescription = searchTitle },
                     contentAlignment = Alignment.Center,

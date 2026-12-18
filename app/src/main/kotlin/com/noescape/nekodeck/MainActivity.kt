@@ -2583,9 +2583,9 @@ class MainActivity : ComponentActivity() {
                                             ) {
                                                 fadeIn(tween(90))
                                             } else {
-                                                fadeIn(tween(210)) +
-                                                    scaleIn(animationSpec = colorOsOpenSpring(), initialScale = 0.97f) +
-                                                    slideInHorizontally(animationSpec = colorOsOpenSpring()) { it / 6 }
+                                                fadeIn(tween(150)) +
+                                                    scaleIn(animationSpec = colorOsOpenSpring(), initialScale = 0.98f) +
+                                                    slideInHorizontally(animationSpec = colorOsOpenSpring()) { it / 8 }
                                             }
                                         },
                                         exitTransition = {
@@ -2596,9 +2596,9 @@ class MainActivity : ComponentActivity() {
                                             ) {
                                                 fadeOut(tween(60))
                                             } else {
-                                                fadeOut(tween(155)) +
-                                                    scaleOut(animationSpec = tween(180), targetScale = 0.97f) +
-                                                    slideOutHorizontally(animationSpec = tween(180)) { -it / 12 }
+                                                fadeOut(tween(120)) +
+                                                    scaleOut(animationSpec = tween(140), targetScale = 0.98f) +
+                                                    slideOutHorizontally(animationSpec = tween(140)) { -it / 14 }
                                             }
                                         },
                                         popEnterTransition = backEnterTransition,
