@@ -74,6 +74,7 @@ fun Queue(
     textButtonColor: Color,
     iconButtonColor: Color,
     onShowLyrics: () -> Unit = {},
+    onShowKaraoke: () -> Unit = {},
     pureBlack: Boolean,
 ) {
     val context = LocalContext.current
@@ -433,6 +434,7 @@ fun Queue(
                         sleepTimerTimeLeft = sleepTimerTimeLeft,
                         onExpandQueue = openQueue,
                         onShowLyrics = onShowLyrics,
+                        onShowKaraoke = onShowKaraoke,
                         onSleepTimerClick = {
                             viewModel.sleepTimerClick()
                         },

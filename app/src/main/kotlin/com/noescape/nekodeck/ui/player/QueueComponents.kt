@@ -1219,6 +1219,7 @@ fun QueueCollapsedContentV8(
     sleepTimerTimeLeft: Long,
     onExpandQueue: () -> Unit,
     onShowLyrics: () -> Unit,
+    onShowKaraoke: () -> Unit = {},
     onSleepTimerClick: () -> Unit,
     onDeviceClick: () -> Unit,
     device: ActiveOutputDevice,
@@ -1289,6 +1290,25 @@ fun QueueCollapsedContentV8(
                         Icon(
                             painter = painterResource(id = R.drawable.lyrics),
                             contentDescription = null,
+                            modifier = Modifier.size(iconSize),
+                            tint = textBackgroundColor,
+                        )
+                    }
+                }
+
+                Surface(
+                    onClick = onShowKaraoke,
+                    shape = CircleShape,
+                    color = textBackgroundColor.copy(alpha = 0.08f),
+                    modifier = Modifier.size(42.dp),
+                ) {
+                    Box(
+                        modifier = Modifier.fillMaxSize(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.mic),
+                            contentDescription = "Karaoke",
                             modifier = Modifier.size(iconSize),
                             tint = textBackgroundColor,
                         )

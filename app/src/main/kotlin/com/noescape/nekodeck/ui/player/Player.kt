@@ -1017,10 +1017,14 @@ fun BottomSheetPlayer(
     var isLyricsScreenVisible by rememberSaveable {
         mutableStateOf(false)
     }
+    var isKaraokeScreenVisible by rememberSaveable {
+        mutableStateOf(false)
+    }
     val openQueue =
         remember(state, queueSheetState) {
             {
                 isLyricsScreenVisible = false
+                isKaraokeScreenVisible = false
                 if (!state.isExpandedOrExpanding) {
                     state.expandSoft()
                 }
@@ -1033,6 +1037,7 @@ fun BottomSheetPlayer(
     }
     BackHandler(enabled = !aodModeEnabled && isPlayerVisible) {
         when {
+            isKaraokeScreenVisible -> isKaraokeScreenVisible = false
             isLyricsScreenVisible -> isLyricsScreenVisible = false
             queueSheetState.isExpandedOrExpanding -> queueSheetState.collapseSoft()
             state.isExpandedOrExpanding -> state.collapseSoft()
@@ -1936,6 +1941,7 @@ fun BottomSheetPlayer(
             textButtonColor = textButtonColor,
             iconButtonColor = iconButtonColor,
             onShowLyrics = { isLyricsScreenVisible = true },
+            onShowKaraoke = { isKaraokeScreenVisible = true },
             pureBlack = pureBlack,
         )
 
@@ -1950,6 +1956,29 @@ fun BottomSheetPlayer(
                 onDismiss = { isLyricsScreenVisible = false },
                 onQueueClick = openQueue,
             )
+
+            AnimatedVisibility(
+                visible = isKaraokeScreenVisible,
+                enter =
+                    if (reduceMotion) {
+                        fadeIn(snap())
+                    } else {
+                        fadeIn(com.noescape.nekodeck.ui.theme.SonoraMotion.sheetSpring())
+                    },
+                exit =
+                    if (reduceMotion) {
+                        fadeOut(snap())
+                    } else {
+                        fadeOut(com.noescape.nekodeck.ui.theme.SonoraMotion.glowSpring())
+                    },
+            ) {
+                KaraokeStageScreen(
+                    mediaMetadata = metadata,
+                    lyricsSyncOffset = lyricsSyncOffset,
+                    backHandlerEnabled = isKaraokeScreenVisible && state.isExpandedOrExpanding,
+                    onDismiss = { isKaraokeScreenVisible = false },
+                )
+            }
         }
 
         AnimatedVisibility(
