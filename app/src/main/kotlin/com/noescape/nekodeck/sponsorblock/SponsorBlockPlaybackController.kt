@@ -34,6 +34,7 @@ class SponsorBlockPlaybackController
         private val currentMediaId = MutableStateFlow<String?>(null)
         private var attachedPlayer: Player? = null
         private var observationJob: Job? = null
+        private var isStreamVerifiedForMediaId: (String, Long) -> Boolean = { _, _ -> true }
 
         private val playerListener =
             object : Player.Listener {
@@ -55,11 +56,16 @@ class SponsorBlockPlaybackController
         fun attach(
             player: Player,
             scope: CoroutineScope,
+            isStreamVerifiedForMediaId: (mediaId: String, playerDurationMs: Long) -> Boolean = { _, _ -> true },
         ) {
-            if (attachedPlayer === player && observationJob?.isActive == true) return
+            if (attachedPlayer === player && observationJob?.isActive == true) {
+                this.isStreamVerifiedForMediaId = isStreamVerifiedForMediaId
+                return
+            }
             detach()
 
             attachedPlayer = player
+            this.isStreamVerifiedForMediaId = isStreamVerifiedForMediaId
             currentMediaId.value = player.currentMediaItem.normalizedMediaId()
             player.addListener(playerListener)
             observationJob =
@@ -108,6 +114,7 @@ class SponsorBlockPlaybackController
             attachedPlayer?.removeListener(playerListener)
             attachedPlayer = null
             currentMediaId.value = null
+            isStreamVerifiedForMediaId = { _, _ -> true }
         }
 
         private suspend fun monitorPlayback(
@@ -140,6 +147,10 @@ class SponsorBlockPlaybackController
                         player.duration.takeIf { duration ->
                             duration != C.TIME_UNSET && duration > 0L
                         }
+                    if (!isStreamVerifiedForMediaId(mediaId, knownDuration ?: C.TIME_UNSET)) {
+                        Timber.tag(TAG).d("Skipping SponsorBlock seek for %s: active stream does not match mediaId", mediaId)
+                        break
+                    }
                     val targetPositionMs =
                         knownDuration?.let { duration -> activeSegment.endMs.coerceAtMost(duration) }
                             ?: activeSegment.endMs

@@ -288,7 +288,7 @@ class LyricsHelper
                     providerPermits.withPermit {
                         fetchProviderLyrics(provider, request)?.let { lyrics ->
                             withContext(Dispatchers.Default) {
-                                Candidate(index, lyrics, lyricsQuality(lyrics))
+                                Candidate(index, lyrics, lyricsQuality(lyrics, request.duration))
                             }
                         }
                     }
@@ -370,10 +370,33 @@ class LyricsHelper
                 null
             }
 
-        private fun lyricsQuality(lyrics: String): Int = when {
-            LyricsUtils.hasWordSyncedLyrics(lyrics) -> WORD_SYNCED_QUALITY
-            LyricsUtils.isTtml(lyrics) || LyricsUtils.isLineSyncedLrc(lyrics) -> 1
-            else -> 0
+        private fun lyricsQuality(lyrics: String, targetDurationSeconds: Int): Int {
+            val baseQuality =
+                when {
+                    LyricsUtils.hasWordSyncedLyrics(lyrics) -> WORD_SYNCED_QUALITY
+                    LyricsUtils.isTtml(lyrics) || LyricsUtils.isLineSyncedLrc(lyrics) -> LINE_SYNCED_QUALITY
+                    else -> PLAIN_QUALITY
+                }
+            if (baseQuality <= PLAIN_QUALITY || targetDurationSeconds <= 0) return baseQuality
+            val targetDurationMs = targetDurationSeconds * 1_000L
+            val declaredLengthMs = PrepareLyricsUseCase.parseLrcLengthTagMs(lyrics)
+            if (declaredLengthMs != null && declaredLengthMs > 0L &&
+                kotlin.math.abs(declaredLengthMs - targetDurationMs) > PrepareLyricsUseCase.MAX_DURATION_MISMATCH_MS
+            ) {
+                return MISMATCHED_SYNCED_QUALITY
+            }
+            val maxTimestampMs =
+                LRC_TIMESTAMP_REGEX
+                    .findAll(lyrics)
+                    .mapNotNull { match ->
+                        val min = match.groupValues[1].toLongOrNull() ?: return@mapNotNull null
+                        val sec = match.groupValues[2].toLongOrNull() ?: return@mapNotNull null
+                        (min * 60L + sec) * 1_000L
+                    }.maxOrNull()
+            if (maxTimestampMs != null && maxTimestampMs > targetDurationMs + PrepareLyricsUseCase.MAX_DURATION_MISMATCH_MS) {
+                return MISMATCHED_SYNCED_QUALITY
+            }
+            return baseQuality
         }
 
         private fun logTimeout(provider: LyricsProvider) {
@@ -473,7 +496,11 @@ class LyricsHelper
             private const val QUALITY_GRACE_MS = 1_500L
             private const val PROVIDER_PRIORITY_GRACE_MS = 350L
             private const val SEARCH_CACHE_TTL_MS = 120_000L
-            private const val WORD_SYNCED_QUALITY = 2
+            private const val WORD_SYNCED_QUALITY = 4
+            private const val LINE_SYNCED_QUALITY = 3
+            private const val PLAIN_QUALITY = 2
+            private const val MISMATCHED_SYNCED_QUALITY = 1
+            private val LRC_TIMESTAMP_REGEX = Regex("""\[(\d{1,3}):(\d{2})(?:[.:]\d{1,3})?]""")
         }
     }
 

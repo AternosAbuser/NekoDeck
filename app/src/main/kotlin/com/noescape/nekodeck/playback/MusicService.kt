@@ -290,6 +290,7 @@ import java.net.UnknownHostException
 import java.time.LocalDateTime
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
@@ -432,6 +433,7 @@ class MusicService :
         com.noescape.nekodeck.constants.AudioQuality.AUTO,
     )
     private val remotePlaybackTrackingUrlCache = ConcurrentHashMap<String, String>()
+    private val resolvedStreamVideoIds = ConcurrentHashMap<String, String>()
     private val cacheBypassMediaIds = ConcurrentHashMap.newKeySet<String>()
     private val castMimeTypeCache = LruCache<String, String>(128)
 
@@ -1216,7 +1218,7 @@ class MusicService :
                     sleepTimer = SleepTimer(scope, this, this@MusicService)
                     addListener(sleepTimer)
                 }
-        sponsorBlockPlaybackController.attach(player, scope)
+        sponsorBlockPlaybackController.attach(player, scope, ::isStreamVerifiedForSponsorBlock)
         playerInitialized.value = true
         observePlaybackPreloadConfiguration()
             .collect(scope) { configuration ->
@@ -8236,6 +8238,29 @@ class MusicService :
     private fun ResolvedAudioStream.castMimeType(): String? =
         if (codecs.isBlank()) mimeType.toCastMimeType() else "$mimeType; codecs=\"$codecs\"".toCastMimeType()
 
+    private fun isStreamVerifiedForSponsorBlock(
+        mediaId: String,
+        playerDurationMs: Long,
+    ): Boolean {
+        val resolvedVideoId = resolvedStreamVideoIds[mediaId]
+        if (resolvedVideoId != null && resolvedVideoId != mediaId) {
+            return false
+        }
+        val metadataDurationSec =
+            currentMediaMetadata.value
+                ?.takeIf { it.id == mediaId }
+                ?.duration
+                ?: 0
+        if (metadataDurationSec > 0 &&
+            playerDurationMs > 0L &&
+            playerDurationMs != C.TIME_UNSET &&
+            kotlin.math.abs(playerDurationMs - metadataDurationSec * 1_000L) > 5_000L
+        ) {
+            return false
+        }
+        return true
+    }
+
     private fun resolvePlaybackDataSpec(dataSpec: DataSpec): DataSpec {
         if (dataSpec.uri.shouldBypassYouTubeResolver()) {
             return dataSpec
@@ -8361,6 +8386,23 @@ class MusicService :
         nonNullPlayback.playbackTracking
             ?.remotePlaybackTrackingUrl()
             ?.let { remotePlaybackTrackingUrlCache[mediaId] = it }
+        val resolvedDocId =
+            nonNullPlayback.playbackTracking
+                ?.videostatsPlaybackUrl
+                ?.baseUrl
+                ?.toHttpUrlOrNull()
+                ?.queryParameter("docid")
+                ?.trim()
+                ?.takeIf(String::isNotEmpty)
+                ?: nonNullPlayback.videoDetails
+                    ?.videoId
+                    ?.trim()
+                    ?.takeIf(String::isNotEmpty)
+        if (resolvedDocId != null) {
+            resolvedStreamVideoIds[mediaId] = resolvedDocId
+        } else {
+            resolvedStreamVideoIds.remove(mediaId)
+        }
         val format = nonNullPlayback.format
         format.mimeType.toCastMimeType()?.let { castMimeTypeCache.put(mediaId, it) }
         val loudnessDb = nonNullPlayback.audioConfig?.loudnessDb ?: storedFormat?.loudnessDb

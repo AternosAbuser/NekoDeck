@@ -77,7 +77,7 @@ class PrepareLyricsUseCase
             return try {
                 val prepared =
                     when {
-                        LyricsUtils.isTtml(source) -> prepareTtml(source, preferences)
+                        LyricsUtils.isTtml(source) -> prepareTtml(source, durationMs, preferences)
                         LyricsUtils.isLineSyncedLrc(source) -> prepareSyncedText(source, durationMs, preferences)
                         else -> preparePlainText(source, preferences)
                     }
@@ -90,6 +90,7 @@ class PrepareLyricsUseCase
 
         private suspend fun prepareTtml(
             source: String,
+            durationMs: Long,
             preferences: LyricsRenderingPreferences,
         ): PreparedLyrics {
             val document = TTMLParser.parseDocument(source).getOrThrow()
@@ -97,11 +98,15 @@ class PrepareLyricsUseCase
                 document.lines.map { line ->
                     line.toPreparedLine(document, preferences.romanization)
                 }
-            return PreparedLyrics(
-                sourceFormat = LyricsSourceFormat.TTML,
-                syncType = if (document.timingMode == TtmlTimingMode.WORD) LyricsSyncType.WORD else LyricsSyncType.LINE,
-                lines = ImmutableList.copyOf(lines),
-                preferences = preferences,
+            return downgradeToPlainIfMismatched(
+                prepared =
+                    PreparedLyrics(
+                        sourceFormat = LyricsSourceFormat.TTML,
+                        syncType = if (document.timingMode == TtmlTimingMode.WORD) LyricsSyncType.WORD else LyricsSyncType.LINE,
+                        lines = ImmutableList.copyOf(lines),
+                        preferences = preferences,
+                    ),
+                durationMs = durationMs,
             )
         }
 
@@ -242,11 +247,16 @@ class PrepareLyricsUseCase
                         isInstrumental = entry.isInstrumental,
                     )
                 }
-            return PreparedLyrics(
-                sourceFormat = if (QRCParser.isQrc(source)) LyricsSourceFormat.QRC else LyricsSourceFormat.LRC,
-                syncType = syncType,
-                lines = ImmutableList.copyOf(prepared),
-                preferences = preferences,
+            return downgradeToPlainIfMismatched(
+                prepared =
+                    PreparedLyrics(
+                        sourceFormat = if (QRCParser.isQrc(source)) LyricsSourceFormat.QRC else LyricsSourceFormat.LRC,
+                        syncType = syncType,
+                        lines = ImmutableList.copyOf(prepared),
+                        preferences = preferences,
+                    ),
+                durationMs = durationMs,
+                declaredLengthMs = parseLrcLengthTagMs(source),
             )
         }
 
@@ -357,12 +367,76 @@ class PrepareLyricsUseCase
 
         private fun String.normalizedSupplementaryText(): String = replace(WHITESPACE_REGEX, " ").trim()
 
-        private companion object {
+        internal companion object {
             const val DEFAULT_LINE_DURATION_MS = 4000L
+            const val MAX_DURATION_MISMATCH_MS = 5_000L
             const val LYRICS_NOT_FOUND = "LYRICS_NOT_FOUND"
             const val TTML_ROOT_SCAN_LENGTH = 4096
             val WHITESPACE_REGEX = Regex("\\s+")
             val RAW_TTML_ROOT_REGEX = Regex("""<(?:[A-Za-z_][\w.-]*:)?tt(?:\s|>)""", RegexOption.IGNORE_CASE)
+            val LRC_LENGTH_TAG_REGEX = Regex("""\[length:\s*(\d{1,3}):(\d{2})(?:[.:](\d{1,3}))?\s*]""", RegexOption.IGNORE_CASE)
             val RTL_LANGUAGES = setOf("ar", "dv", "fa", "he", "ku", "ps", "sd", "ug", "ur", "yi")
+
+            internal fun parseLrcLengthTagMs(source: String): Long? {
+                val match = LRC_LENGTH_TAG_REGEX.find(source) ?: return null
+                val minutes = match.groupValues[1].toLongOrNull() ?: return null
+                val seconds = match.groupValues[2].toLongOrNull() ?: return null
+                val fracRaw = match.groupValues[3]
+                val millis =
+                    when (fracRaw.length) {
+                        0 -> 0L
+                        1 -> (fracRaw.toLongOrNull() ?: 0L) * 100L
+                        2 -> (fracRaw.toLongOrNull() ?: 0L) * 10L
+                        else -> fracRaw.take(3).toLongOrNull() ?: 0L
+                    }
+                return (minutes * 60L + seconds) * 1_000L + millis
+            }
+
+            internal fun hasSyncedDurationMismatch(
+                lines: List<PreparedLyricsLine>,
+                durationMs: Long,
+                declaredLengthMs: Long? = null,
+            ): Boolean {
+                if (durationMs <= 0L) return false
+                if (declaredLengthMs != null &&
+                    declaredLengthMs > 0L &&
+                    kotlin.math.abs(declaredLengthMs - durationMs) > MAX_DURATION_MISMATCH_MS
+                ) {
+                    return true
+                }
+                val maxLyricTimeMs =
+                    lines
+                        .filterNot { it.isInstrumental }
+                        .maxOfOrNull { line -> maxOf(line.startMs, line.endMs) }
+                        ?: return false
+                return maxLyricTimeMs > durationMs + MAX_DURATION_MISMATCH_MS
+            }
+
+            internal fun downgradeToPlainIfMismatched(
+                prepared: PreparedLyrics,
+                durationMs: Long,
+                declaredLengthMs: Long? = null,
+            ): PreparedLyrics {
+                if (prepared.syncType == LyricsSyncType.PLAIN) return prepared
+                if (!hasSyncedDurationMismatch(prepared.lines, durationMs, declaredLengthMs)) return prepared
+                val plainLines =
+                    prepared.lines
+                        .filterNot { it.isInstrumental || it.text.isBlank() }
+                        .map { line ->
+                            line.copy(
+                                startMs = -1L,
+                                endMs = -1L,
+                                main = line.main.copy(words = ImmutableList.of()),
+                                backgrounds =
+                                    ImmutableList.copyOf(
+                                        line.backgrounds.map { bg -> bg.copy(words = ImmutableList.of()) },
+                                    ),
+                            )
+                        }
+                return prepared.copy(
+                    syncType = LyricsSyncType.PLAIN,
+                    lines = ImmutableList.copyOf(plainLines),
+                )
+            }
         }
     }

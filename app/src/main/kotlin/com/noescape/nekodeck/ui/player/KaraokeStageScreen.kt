@@ -13,6 +13,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -261,7 +262,11 @@ fun KaraokeStageScreen(
         modifier =
             modifier
                 .fillMaxSize()
-                .background(Color(0xFF06080D)),
+                .background(Color(0xFF06080D))
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null,
+                ) {},
     ) {
         // Reuse blurred artwork backdrop
         if (!mediaMetadata.thumbnailUrl.isNullOrBlank()) {
@@ -295,7 +300,7 @@ fun KaraokeStageScreen(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "KARAOKE STAGE",
+                        text = "KARAOKE MODE",
                         style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
                         color = MaterialTheme.colorScheme.primary,
                     )
@@ -555,27 +560,37 @@ fun KaraokeStageScreen(
                         )
                     }
                     Spacer(Modifier.width(20.dp))
-                    Surface(
+                    IconButton(
                         onClick = {
-                            if (playbackState == Player.STATE_ENDED) {
-                                player.seekTo(0L)
-                                player.playWhenReady = true
-                            } else {
-                                player.togglePlayPause()
+                            if (enableHapticFeedback) {
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            }
+                            when (player.playbackState) {
+                                Player.STATE_ENDED -> {
+                                    player.seekTo(0L)
+                                    player.playWhenReady = true
+                                }
+                                Player.STATE_IDLE -> {
+                                    player.prepare()
+                                    player.playWhenReady = true
+                                }
+                                else -> {
+                                    player.togglePlayPause()
+                                }
                             }
                         },
-                        shape = CircleShape,
-                        color = Color.White,
-                        modifier = Modifier.size(56.dp),
+                        modifier =
+                            Modifier
+                                .size(56.dp)
+                                .clip(CircleShape)
+                                .background(Color.White),
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
-                                contentDescription = null,
-                                tint = Color.Black,
-                                modifier = Modifier.size(28.dp),
-                            )
-                        }
+                        Icon(
+                            painter = painterResource(if (isPlaying) R.drawable.pause else R.drawable.play),
+                            contentDescription = null,
+                            tint = Color.Black,
+                            modifier = Modifier.size(28.dp),
+                        )
                     }
                     Spacer(Modifier.width(20.dp))
                     IconButton(
@@ -758,7 +773,7 @@ private fun KaraokeEmptyState(onDismiss: () -> Unit) {
             textAlign = TextAlign.Center,
         )
         Text(
-            text = "Word or line-synced lyrics are needed for Karaoke stage.",
+            text = "Word or line-synced lyrics are needed for Karaoke mode.",
             style = MaterialTheme.typography.bodyMedium,
             color = Color.White.copy(alpha = 0.7f),
             textAlign = TextAlign.Center,
