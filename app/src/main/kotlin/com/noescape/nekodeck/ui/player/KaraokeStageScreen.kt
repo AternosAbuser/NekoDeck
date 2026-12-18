@@ -63,6 +63,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -80,9 +81,11 @@ import androidx.media3.common.C
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import com.noescape.nekodeck.LocalAnimationsDisabled
+import com.noescape.nekodeck.LocalDatabase
 import com.noescape.nekodeck.LocalPlayerConnection
 import com.noescape.nekodeck.R
 import com.noescape.nekodeck.constants.EnableHapticFeedbackKey
+import com.noescape.nekodeck.di.LyricsHelperEntryPoint
 import com.noescape.nekodeck.extensions.togglePlayPause
 import com.noescape.nekodeck.lyrics.LyricsSyncType
 import com.noescape.nekodeck.lyrics.PreparedLyricsLine
@@ -96,8 +99,13 @@ import com.noescape.nekodeck.utils.makeTimeString
 import com.noescape.nekodeck.utils.rememberPreference
 import com.noescape.nekodeck.viewmodels.LyricsRenderScreenState
 import com.noescape.nekodeck.viewmodels.LyricsRenderViewModel
+import dagger.hilt.android.EntryPointAccessors
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 import kotlin.math.pow
 
 private val KaraokePillShape = RoundedCornerShape(18.dp)
@@ -114,6 +122,8 @@ fun KaraokeStageScreen(
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val player = playerConnection.player
+    val context = LocalContext.current
+    val database = LocalDatabase.current
     val view = LocalView.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val reduceMotion = LocalAnimationsDisabled.current
@@ -162,6 +172,44 @@ fun KaraokeStageScreen(
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsStateWithLifecycle()
     val canSkipNext by playerConnection.canSkipNext.collectAsStateWithLifecycle()
     val playbackState by playerConnection.playbackState.collectAsStateWithLifecycle()
+    val currentLyrics by playerConnection.currentLyrics.collectAsStateWithLifecycle(initialValue = null)
+
+    val lyricsHelper =
+        remember(context) {
+            EntryPointAccessors
+                .fromApplication(
+                    context.applicationContext,
+                    LyricsHelperEntryPoint::class.java,
+                ).lyricsHelper()
+        }
+
+    LaunchedEffect(mediaMetadata.id, currentLyrics?.lyrics) {
+        if (mediaMetadata.isPodcast) return@LaunchedEffect
+        if (currentLyrics != null) return@LaunchedEffect
+        try {
+            val existingLyrics =
+                withContext(Dispatchers.IO) {
+                    database.lyrics(mediaMetadata.id).first()
+                }
+            if (existingLyrics != null) return@LaunchedEffect
+
+            val lyrics =
+                withContext(Dispatchers.IO) {
+                    lyricsHelper.getLyrics(mediaMetadata)
+                }
+            withContext(Dispatchers.IO) {
+                database.query {
+                    insertLyricsIfAbsent(
+                        id = mediaMetadata.id,
+                        lyrics = lyrics,
+                    )
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+    }
 
     var positionMs by remember { mutableLongStateOf(player.currentPosition.coerceAtLeast(0L)) }
     var durationMs by remember { mutableLongStateOf(player.duration.takeIf { it != C.TIME_UNSET } ?: 0L) }
