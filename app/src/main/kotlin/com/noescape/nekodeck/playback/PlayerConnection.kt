@@ -99,6 +99,12 @@ class PlayerConnection(
     val waitingForNetworkConnection = service.waitingForNetworkConnection
     val queueRestoreCompleted = service.queueRestoreCompleted
     val activeSteer = service.activeSteer
+    val vocalReducerEnabled = service.vocalReducerEnabled
+    val isMonoAudioSource = service.isMonoAudioSource
+
+    fun setVocalReducerEnabled(enabled: Boolean) {
+        service.setVocalReducerEnabled(enabled)
+    }
 
     fun applySteer(profile: com.noescape.nekodeck.ml.SteerProfile) {
         service.applySteer(profile)

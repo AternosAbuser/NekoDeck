@@ -41,6 +41,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -142,15 +144,19 @@ fun KaraokeStageScreen(
         player.playbackParameters = PlaybackParameters(currentSpeed, pitchFactor)
     }
 
-    // Reset pitch to 1.0f when leaving Karaoke stage
-    DisposableEffect(player) {
+    // Reset pitch to 1.0f and turn off vocal reducer when leaving Karaoke stage
+    DisposableEffect(player, playerConnection) {
         onDispose {
             val currentSpeed = player.playbackParameters.speed.coerceAtLeast(0.25f)
             if (player.playbackParameters.pitch != 1f) {
                 player.playbackParameters = PlaybackParameters(currentSpeed, 1f)
             }
+            playerConnection.setVocalReducerEnabled(false)
         }
     }
+
+    val vocalReducerEnabled by playerConnection.vocalReducerEnabled.collectAsStateWithLifecycle()
+    val isMonoAudio by playerConnection.isMonoAudioSource.collectAsStateWithLifecycle()
 
     val isPlaying by playerConnection.isPlaying.collectAsStateWithLifecycle()
     val canSkipPrevious by playerConnection.canSkipPrevious.collectAsStateWithLifecycle()
@@ -331,6 +337,50 @@ fun KaraokeStageScreen(
                         .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                // Reduce vocals toggle (lightweight band-limited mid/side)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1f).padding(end = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "Reduce vocals",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = Color.White.copy(alpha = if (isMonoAudio) 0.5f else 0.85f),
+                        )
+                        if (isMonoAudio) {
+                            Text(
+                                text = "Mono source — vocal reduction unavailable",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Color.White.copy(alpha = 0.55f),
+                            )
+                        }
+                    }
+                    Switch(
+                        checked = vocalReducerEnabled && !isMonoAudio,
+                        onCheckedChange = { checked ->
+                            if (enableHapticFeedback) {
+                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                            }
+                            playerConnection.setVocalReducerEnabled(checked)
+                        },
+                        enabled = !isMonoAudio,
+                        colors =
+                            SwitchDefaults.colors(
+                                checkedThumbColor = Color.White,
+                                checkedTrackColor = MaterialTheme.colorScheme.primary,
+                                uncheckedThumbColor = Color.White.copy(alpha = 0.85f),
+                                uncheckedTrackColor = Color.White.copy(alpha = 0.16f),
+                                disabledCheckedTrackColor = Color.White.copy(alpha = 0.08f),
+                                disabledUncheckedTrackColor = Color.White.copy(alpha = 0.08f),
+                            ),
+                    )
+                }
+
                 // Key Shift stepper (-6..+6 semitones)
                 Row(
                     modifier = Modifier.fillMaxWidth(),

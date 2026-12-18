@@ -364,6 +364,14 @@ class MusicService :
     private val steerController = SteerSessionController()
     val activeSteer: StateFlow<SteerProfile?> get() = steerController.activeSteer
 
+    private val vocalReducerProcessor = VocalReducerAudioProcessor()
+    val vocalReducerEnabled: StateFlow<Boolean> get() = vocalReducerProcessor.isEnabled
+    val isMonoAudioSource: StateFlow<Boolean> get() = vocalReducerProcessor.isMonoSource
+
+    fun setVocalReducerEnabled(enabled: Boolean) {
+        vocalReducerProcessor.enabled = enabled
+    }
+
     private var playbackPreloadConfiguration: PlaybackPreloadConfiguration? = null
 
     private lateinit var audioManager: AudioManager
@@ -8651,6 +8659,7 @@ class MusicService :
                 .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
                 .setAudioProcessorChain(
                     DefaultAudioSink.DefaultAudioProcessorChain(
+                        arrayOf(vocalReducerProcessor),
                         SilenceSkippingAudioProcessor(
                             1_500_000L,
                             0.35f,
