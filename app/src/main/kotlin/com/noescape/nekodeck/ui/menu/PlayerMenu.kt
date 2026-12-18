@@ -641,6 +641,33 @@ fun PlayerMenu(
                                     )
                                 },
                             )
+                            add(
+                                NewAction(
+                                    icon = {
+                                        Icon(
+                                            painter = painterResource(R.drawable.share),
+                                            contentDescription = null,
+                                            modifier = Modifier.size(28.dp),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    },
+                                    text = "Share card",
+                                    onClick = {
+                                        val appContext = context.applicationContext
+                                        onDismiss()
+                                        kotlinx.coroutines.CoroutineScope(
+                                            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate,
+                                        ).launch {
+                                            runCatching {
+                                                com.noescape.nekodeck.ui.player.NowPlayingShareCard.share(
+                                                    context = appContext,
+                                                    mediaMetadata = mediaMetadata,
+                                                )
+                                            }
+                                        }
+                                    },
+                                ),
+                            )
                             if (!isLocalMedia) {
                                 add(
                                     NewAction(
