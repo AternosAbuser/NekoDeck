@@ -42,6 +42,8 @@ class VocalReducerAudioProcessor : BaseAudioProcessor() {
     private val _isMonoSource = MutableStateFlow(false)
     val isMonoSource: StateFlow<Boolean> = _isMonoSource.asStateFlow()
 
+    override fun isActive(): Boolean = enabled && super.isActive()
+
     private var alphaLow: Float = 0f
     private var alphaHigh: Float = 0f
 

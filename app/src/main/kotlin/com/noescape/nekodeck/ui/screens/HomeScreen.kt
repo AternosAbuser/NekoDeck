@@ -298,6 +298,11 @@ private fun HomeContent(
         uiState
             .takeIf { it.quickPicksMode == QuickPicks.QUICK_PICKS }
             ?.remoteQuickPicks
+    LaunchedEffect(uiState.quickPicks.isNotEmpty()) {
+        if (uiState.quickPicks.isNotEmpty()) {
+            playerConnection.prefetchHomeQuickPicks(uiState.quickPicks.take(3).map { it.id })
+        }
+    }
     val tonalStart = MaterialTheme.colorScheme.primaryContainer
     val tonalMiddle = MaterialTheme.colorScheme.secondaryContainer
     Box(modifier = modifier.fillMaxSize()) {

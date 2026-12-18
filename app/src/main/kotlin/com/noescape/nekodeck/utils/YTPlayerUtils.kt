@@ -576,8 +576,7 @@ object YTPlayerUtils {
         val normalized = normalizeStreamClientKey(profile.clientKey)
         if (normalized.isEmpty()) return false
         val stats = clientHealth[normalized] ?: return false
-        return stats.totalFailures >= GLOBAL_CLIENT_VERIFY_FAILURE_THRESHOLD ||
-            stats.consecutiveFailures >= 1
+        return stats.consecutiveFailures >= 1
     }
 
     private fun isClientGloballyBlocked(clientKey: String?): Boolean {

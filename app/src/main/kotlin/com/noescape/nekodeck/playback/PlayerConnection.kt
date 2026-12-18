@@ -265,6 +265,10 @@ class PlayerConnection(
         service.playQueue(queue)
     }
 
+    fun prefetchHomeQuickPicks(mediaIds: List<String>) {
+        service.prefetchHomeQuickPicks(mediaIds)
+    }
+
     fun startRadioSeamlessly() {
         service.startRadioSeamlessly()
     }

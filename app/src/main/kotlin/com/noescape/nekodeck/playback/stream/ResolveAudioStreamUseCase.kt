@@ -105,14 +105,38 @@ class ResolveAudioStreamUseCase
             }
             val key = request.cacheKey()
             val priority = request.resolutionPriority(consumer)
+            val isForegroundPlayback = consumer == ResolutionConsumer.PLAYBACK
+            if (isForegroundPlayback) {
+                com.noescape.nekodeck.playback.PlaybackTimingTracker.markStreamResolveStart(request.mediaId)
+            }
             val lease = acquireResolution(key, request, consumer, priority)
-            if (lease is ResolutionLease.Cached) return lease.stream
+            if (lease is ResolutionLease.Cached) {
+                if (isForegroundPlayback) {
+                    val clientKey = StreamClientUtils.resolveRequestProfile(lease.stream.url).clientKey
+                    com.noescape.nekodeck.playback.PlaybackTimingTracker.markStreamResolveEnd(
+                        mediaId = request.mediaId,
+                        clientName = clientKey,
+                        cacheHit = true,
+                        verifyMs = 0L,
+                    )
+                }
+                return lease.stream
+            }
 
             val activeLease = lease as ResolutionLease.Active
             val resolution = activeLease.resolution
             return try {
                 resolution.deferred.start()
-                resolution.deferred.await()
+                resolution.deferred.await().also { resolved ->
+                    if (isForegroundPlayback) {
+                        val clientKey = StreamClientUtils.resolveRequestProfile(resolved.url).clientKey
+                        com.noescape.nekodeck.playback.PlaybackTimingTracker.markStreamResolveEnd(
+                            mediaId = request.mediaId,
+                            clientName = clientKey,
+                            cacheHit = false,
+                        )
+                    }
+                }
             } finally {
                 releaseResolution(activeLease.key, resolution, consumer)
             }
@@ -368,8 +392,8 @@ class ResolveAudioStreamUseCase
             val youtubei: suspend () -> ResolvedAudioStream = {
                 val authState = YTPlayerUtils.ensureYoutubeiPoTokensForPlayback(request.mediaId, request.authState)
                 youtubeiRepository.resolve(request.copy(authState = authState), priority).also { stream ->
-                    if (!fastStart || YTPlayerUtils.shouldVerifyStreamUrl(stream.url)) {
-                        verify(stream, fastStart = fastStart)
+                    if (!fastStart) {
+                        verify(stream, fastStart = false)
                     }
                 }
             }
@@ -447,6 +471,8 @@ class ResolveAudioStreamUseCase
             raceTopClients: Boolean = true,
         ): ResolvedAudioStream {
             val stream = resolveViaLegacyClients(request, raceTopClients = raceTopClients)
+            // Skip verification for the client that won the fast-start race.
+            if (fastStart && raceTopClients) return stream
             val shouldVerify = !fastStart || YTPlayerUtils.shouldVerifyStreamUrl(stream.url)
             if (!shouldVerify) return stream
             try {
@@ -471,7 +497,7 @@ class ResolveAudioStreamUseCase
             val startedAt = SystemClock.elapsedRealtime()
             val probe = playbackHttp.probe
             val verified = if (fastStart) {
-                probe.verifyWithin(stream.url, stream.requestHeaders, stream.contentLength, budgetMs = 600)
+                probe.verifyWithin(stream.url, stream.requestHeaders, stream.contentLength, budgetMs = 300)
             } else {
                 probe.verify(stream.url, stream.requestHeaders, stream.contentLength)
                 true

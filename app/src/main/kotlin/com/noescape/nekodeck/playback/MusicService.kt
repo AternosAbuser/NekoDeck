@@ -370,7 +370,79 @@ class MusicService :
     val isMonoAudioSource: StateFlow<Boolean> get() = vocalReducerProcessor.isMonoSource
 
     fun setVocalReducerEnabled(enabled: Boolean) {
+        if (vocalReducerProcessor.enabled == enabled) return
         vocalReducerProcessor.enabled = enabled
+        if (playerInitialized.value &&
+            (player.playbackState == Player.STATE_READY || player.playbackState == Player.STATE_BUFFERING)
+        ) {
+            // Flush the audio sink pipeline so VocalReducerAudioProcessor.isActive() takes effect immediately.
+            player.seekTo(player.currentPosition)
+        }
+    }
+
+    private var startupPrefetchJob: Job? = null
+    private var homePrefetchJob: Job? = null
+
+    private fun prefetchStartupQueueItems() {
+        if (!playerInitialized.value || player.isPlaying) return
+        if (connectivityManager.isActiveNetworkMetered || isLowDataModeActive()) return
+        val ids =
+            buildList {
+                val startIndex = player.currentMediaItemIndex.takeIf { it >= 0 } ?: 0
+                for (i in startIndex until minOf(player.mediaItemCount, startIndex + 2)) {
+                    val item = player.getMediaItemAt(i)
+                    val id = (item.localConfiguration?.customCacheKey ?: item.mediaId).trim()
+                    if (id.isNotEmpty() && !id.isLocalMediaId() && item.localConfiguration?.uri?.shouldBypassYouTubeResolver() != true) {
+                        add(id)
+                    }
+                }
+            }
+        if (ids.isEmpty()) return
+        startupPrefetchJob?.cancel()
+        startupPrefetchJob =
+            ioScope.launch {
+                withTimeoutOrNull(60_000L) {
+                    ids.forEach { mediaId ->
+                        if (!isActive) return@withTimeoutOrNull
+                        prefetchSingleBestClient(mediaId)
+                    }
+                }
+            }
+    }
+
+    internal fun prefetchHomeQuickPicks(mediaIds: List<String>) {
+        if (!playerInitialized.value || player.isPlaying) return
+        if (connectivityManager.isActiveNetworkMetered || isLowDataModeActive()) return
+        val targets = mediaIds.asSequence().map(String::trim).filter { it.isNotEmpty() && !it.isLocalMediaId() }.distinct().take(3).toList()
+        if (targets.isEmpty()) return
+        homePrefetchJob?.cancel()
+        homePrefetchJob =
+            ioScope.launch {
+                withTimeoutOrNull(60_000L) {
+                    targets.forEach { mediaId ->
+                        if (!isActive) return@withTimeoutOrNull
+                        prefetchSingleBestClient(mediaId)
+                    }
+                }
+            }
+    }
+
+    private suspend fun prefetchSingleBestClient(mediaId: String) {
+        if (playerCache.isFullyCached(mediaId) || downloadCache.isFullyCached(mediaId)) return
+        val quality = playbackPreloadConfiguration?.quality ?: audioQuality
+        val request =
+            AudioStreamRequest(
+                mediaId = mediaId,
+                quality = quality,
+                networkMetered = false,
+                purpose = StreamPurpose.PLAYBACK,
+                authState = YouTube.currentPlaybackAuthState(),
+                allowModules = false,
+            )
+        if (resolveAudioStream.peek(request) != null) return
+        runCatching {
+            withTimeoutOrNull(8_000L) { resolveAudioStream.preload(request) }
+        }
     }
 
     private var playbackPreloadConfiguration: PlaybackPreloadConfiguration? = null
@@ -1660,6 +1732,7 @@ class MusicService :
             }
             withContext(Dispatchers.Main) {
                 queueRestoreCompleted.value = true
+                prefetchStartupQueueItems()
             }
         }
 
@@ -4098,6 +4171,9 @@ class MusicService :
             return
         }
         if (playWhenReady) {
+            PlaybackTimingTracker.startTap(queue.preloadItem?.id)
+            startupPrefetchJob?.cancel()
+            homePrefetchJob?.cancel()
             cancelIdleStop()
             ensureForegroundPlaybackService()
         }
@@ -4113,28 +4189,36 @@ class MusicService :
         queuePageJob = null
         currentQueue = queue
         queueTitle = null
-        val permanentShuffle = dataStore.get(PermanentShuffleKey, false)
-        if (!permanentShuffle) {
-            player.shuffleModeEnabled = false
-        }
 
         clearAutomix()
         steerController.onExplicitQueueStarted()
+
+        // Start playback of preloadItem immediately without awaiting DataStore or network queue status.
+        val immediatePreloadItem =
+            queue.preloadItem
+                ?.toMediaItem()?.withQueueEntry(recommended = false)
+                ?.takeUnless { item -> item.hasBlockedArtist(blockedArtistIds) }
+        if (immediatePreloadItem != null) {
+            PlaybackTimingTracker.markQueueSet(immediatePreloadItem.mediaId)
+            player.setMediaItem(immediatePreloadItem)
+            PlaybackTimingTracker.markMediaItemSet(immediatePreloadItem.mediaId)
+            player.prepare()
+            PlaybackTimingTracker.markPrepare()
+            player.playWhenReady = playWhenReady
+        }
+
         initialQueueJob = scope.launch(SilentHandler) {
-            val hideExplicit = dataStore.get(HideExplicitKey, false)
-            val hideVideo = dataStore.get(HideVideoKey, false)
-            val autoLoadMoreEnabled = dataStore.get(AutoLoadMoreKey, true)
-            val preloadItem =
-                queue.preloadItem
-                    ?.toMediaItem()?.withQueueEntry(recommended = false)
-                    ?.takeUnless { item ->
-                        item.hasBlockedArtist(loadBlockedArtistIds())
-                    }
-            if (preloadItem != null) {
-                player.setMediaItem(preloadItem)
-                player.prepare()
-                player.playWhenReady = playWhenReady
+            val permanentShuffle = withContext(Dispatchers.IO) { dataStore.get(PermanentShuffleKey, false) }
+            if (!permanentShuffle) {
+                player.shuffleModeEnabled = false
             }
+            val hideExplicit = withContext(Dispatchers.IO) { dataStore.get(HideExplicitKey, false) }
+            val hideVideo = withContext(Dispatchers.IO) { dataStore.get(HideVideoKey, false) }
+            val autoLoadMoreEnabled = withContext(Dispatchers.IO) { dataStore.get(AutoLoadMoreKey, true) }
+            val preloadItem =
+                immediatePreloadItem?.takeUnless { item ->
+                    item.hasBlockedArtist(loadBlockedArtistIds())
+                }
             var initialStatus = try {
                 withContext(Dispatchers.IO) {
                     queue
@@ -4209,9 +4293,12 @@ class MusicService :
             } else {
                 val items = initialStatus.items
                 val index = initialStatus.mediaItemIndex
-
+                val targetId = items.getOrNull(index)?.mediaId
+                PlaybackTimingTracker.markQueueSet(targetId)
                 player.setMediaItems(items, index, initialStatus.position)
+                PlaybackTimingTracker.markMediaItemSet(targetId)
                 player.prepare()
+                PlaybackTimingTracker.markPrepare()
                 player.playWhenReady = playWhenReady
                 if (player.shuffleModeEnabled) {
                     applyCurrentFirstShuffleOrder()
@@ -7340,6 +7427,7 @@ class MusicService :
         } else if (playbackState == Player.STATE_READY) {
             isSilentStreamRecoveryActive.value = false
             val currentMediaId = player.currentMediaItem?.mediaId
+            PlaybackTimingTracker.markStateReady(currentMediaId)
             val quality = playbackPreloadConfiguration?.quality
             if (currentMediaId != null && quality != null) {
                 val peekReq =
@@ -7415,6 +7503,9 @@ class MusicService :
 
     override fun onIsPlayingChanged(isPlaying: Boolean) {
         super.onIsPlayingChanged(isPlaying)
+        if (isPlaying) {
+            PlaybackTimingTracker.markFirstAudio(player.currentMediaItem?.mediaId)
+        }
         secondaryCrossfadePlayer?.let { secondaryPlayer ->
             if (isCrossfading && !crossfadeHandoffInProgress) {
                 val isEndOfOutgoingItemPause =
@@ -9431,7 +9522,7 @@ class MusicService :
         const val PRIMARY_MIN_BUFFER_MS = 12_000
         const val PRIMARY_MAX_BUFFER_MS = 45_000
         const val PRIMARY_BUFFER_FOR_PLAYBACK_MS = 250
-        const val PRIMARY_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 600
+        const val PRIMARY_BUFFER_FOR_PLAYBACK_AFTER_REBUFFER_MS = 500
         const val CROSSFADE_MIN_BUFFER_MS = 15_000
         const val CROSSFADE_MAX_BUFFER_MS = 45_000
         const val CROSSFADE_FRAME_MS = 32L
