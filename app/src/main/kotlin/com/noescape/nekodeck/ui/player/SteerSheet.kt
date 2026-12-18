@@ -72,11 +72,13 @@ fun SteerSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var promptText by remember { mutableStateOf("") }
     var isTranslating by remember { mutableStateOf(false) }
+    var showNoMatchHint by remember { mutableStateOf(false) }
 
     val submitCustomPrompt: () -> Unit = {
         val trimmed = promptText.trim()
         if (trimmed.isNotEmpty() && !isTranslating) {
             isTranslating = true
+            showNoMatchHint = false
             scope.launch {
                 val profile =
                     AiSteerTranslator.translate(
@@ -89,6 +91,8 @@ fun SteerSheet(
                 if (!profile.isNeutral) {
                     onApplySteer(profile)
                     onDismiss()
+                } else {
+                    showNoMatchHint = true
                 }
             }
         }
@@ -197,11 +201,15 @@ fun SteerSheet(
             ) {
                 OutlinedTextField(
                     value = promptText,
-                    onValueChange = { promptText = it },
+                    onValueChange = {
+                        promptText = it
+                        if (showNoMatchHint) showNoMatchHint = false
+                    },
                     placeholder = { Text("e.g. 90s rainy night drive") },
                     singleLine = true,
                     shape = chipShape,
                     enabled = !isTranslating,
+                    isError = showNoMatchHint,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
                     keyboardActions = KeyboardActions(onSend = { submitCustomPrompt() }),
                     modifier = Modifier.weight(1f),
@@ -227,6 +235,14 @@ fun SteerSheet(
                         Text("Apply")
                     }
                 }
+            }
+            if (showNoMatchHint) {
+                Spacer(Modifier.height(SonoraSpacing.Small))
+                Text(
+                    text = "Try mood, tempo, or language words (e.g. chill, workout, punjabi)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
         }
     }

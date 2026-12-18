@@ -19,6 +19,13 @@ import com.noescape.nekodeck.ml.SteerSource
 import com.noescape.nekodeck.utils.dataStore
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import org.json.JSONObject
 
 /**
@@ -91,21 +98,22 @@ object AiSteerTranslator {
             val start = raw.indexOf('{')
             val end = raw.lastIndexOf('}')
             if (start < 0 || end <= start) return null
-            val obj = JSONObject(raw.substring(start, end + 1))
+            val obj = Json.parseToJsonElement(raw.substring(start, end + 1)).jsonObject
 
             val label =
-                obj.optString("label", "")
-                    .trim()
-                    .ifBlank { originalRequest.take(28) }
-                    .take(32)
-            val energyDelta = obj.optDouble("energyDelta", 0.0).toFloat().coerceIn(-1f, 1f)
-            val noveltyBias = obj.optDouble("noveltyBias", 0.0).toFloat().coerceIn(-1f, 1f)
-            val markov = obj.optDouble("markovWeightMultiplier", 1.0).toFloat().coerceIn(0f, 2f)
+                obj["label"]?.jsonPrimitive?.contentOrNull
+                    ?.trim()
+                    ?.ifBlank { originalRequest.take(28) }
+                    ?.take(32)
+                    ?: originalRequest.take(28)
+            val energyDelta = (obj["energyDelta"]?.jsonPrimitive?.doubleOrNull ?: 0.0).toFloat().coerceIn(-1f, 1f)
+            val noveltyBias = (obj["noveltyBias"]?.jsonPrimitive?.doubleOrNull ?: 0.0).toFloat().coerceIn(-1f, 1f)
+            val markov = (obj["markovWeightMultiplier"]?.jsonPrimitive?.doubleOrNull ?: 1.0).toFloat().coerceIn(0f, 2f)
             val diversity =
-                obj.optDouble("diversityPenalty", SteerProfile.DEFAULT_DIVERSITY_PENALTY.toDouble())
+                (obj["diversityPenalty"]?.jsonPrimitive?.doubleOrNull ?: SteerProfile.DEFAULT_DIVERSITY_PENALTY.toDouble())
                     .toFloat()
                     .coerceIn(0.02f, 0.25f)
-            val rawLang = obj.optString("languageFilter", "").trim().lowercase()
+            val rawLang = obj["languageFilter"]?.jsonPrimitive?.contentOrNull?.trim()?.lowercase().orEmpty()
             val languageFilter =
                 rawLang.takeIf {
                     it.isNotEmpty() &&
@@ -116,9 +124,9 @@ object AiSteerTranslator {
             val include = jsonStringList(obj, "includeKeywords", maxItems = 6)
             val exclude = jsonStringList(obj, "excludeKeywords", maxItems = 4)
             val searchHint =
-                obj.optString("searchQueryHint", "")
-                    .trim()
-                    .takeIf { it.isNotEmpty() && it != "null" }
+                obj["searchQueryHint"]?.jsonPrimitive?.contentOrNull
+                    ?.trim()
+                    ?.takeIf { it.isNotEmpty() && it != "null" }
                     ?: originalRequest.take(64)
 
             SteerProfile(
@@ -171,6 +179,8 @@ object AiSteerTranslator {
                 .distinct()
                 .take(6)
 
+        val hasAnySignal =
+            energyDelta != 0f || noveltyBias != 0f || languageFilter != null || keywords.isNotEmpty()
         return SteerProfile(
             id = "local_${lower.hashCode()}",
             label = request.trim().take(28),
@@ -179,21 +189,18 @@ object AiSteerTranslator {
             noveltyBias = noveltyBias,
             languageFilter = languageFilter,
             includeKeywords = keywords,
-            searchQueryHint = request.trim().take(64),
+            searchQueryHint = request.trim().take(64).takeIf { hasAnySignal },
         )
     }
 
     private fun jsonStringList(
-        obj: JSONObject,
+        obj: JsonObject,
         key: String,
         maxItems: Int,
     ): List<String> {
-        val arr = obj.optJSONArray(key) ?: return emptyList()
-        return buildList {
-            for (i in 0 until minOf(arr.length(), maxItems)) {
-                val item = arr.optString(i, "").trim().lowercase()
-                if (item.isNotEmpty()) add(item)
-            }
+        val arr = runCatching { obj[key]?.jsonArray }.getOrNull() ?: return emptyList()
+        return arr.take(maxItems).mapNotNull { el ->
+            el.jsonPrimitive.contentOrNull?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
         }
     }
 
