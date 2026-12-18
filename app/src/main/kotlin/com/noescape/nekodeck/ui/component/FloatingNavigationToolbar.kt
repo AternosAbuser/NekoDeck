@@ -111,7 +111,7 @@ fun FloatingNavigationToolbar(
     var dockWidthPx by remember { mutableFloatStateOf(0f) }
     var lastHapticSlot by remember { mutableIntStateOf(-1) }
 
-    val liquidSpring = remember { spring<Float>(dampingRatio = 0.72f, stiffness = 460f) }
+    val liquidSpring = remember { spring<Float>(dampingRatio = 0.78f, stiffness = 620f) }
     val targetSlot = dragSlotPosition ?: selectedIndex.coerceAtLeast(0).toFloat()
     val lensPosition = animateFloatAsState(
         targetValue = targetSlot,
@@ -467,13 +467,6 @@ private fun NekoDeckDockTab(
     Column(
         modifier =
             modifier
-                .then(
-                    if (selected) {
-                        Modifier.contourGlow(shape = tabShape, shimmer = false)
-                    } else {
-                        Modifier
-                    },
-                )
                 .selectable(
                     selected = selected,
                     interactionSource = interactionSource,

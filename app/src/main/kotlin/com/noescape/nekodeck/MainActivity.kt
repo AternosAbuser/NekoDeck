@@ -2539,7 +2539,7 @@ class MainActivity : ComponentActivity() {
                                                     ) &&
                                                     navigationItems.fastAny { it.route == targetState.destination.route }
                                                 ) {
-                                                    fadeIn(tween(250))
+                                                    fadeIn(tween(90))
                                                 } else {
                                                     fadeIn(tween(170)) + slideInHorizontally(animationSpec = colorOsOpenSpring()) { -it / 8 }
                                                 }
@@ -2556,7 +2556,7 @@ class MainActivity : ComponentActivity() {
                                                     ) &&
                                                     navigationItems.fastAny { it.route == targetState.destination.route }
                                                 ) {
-                                                    fadeOut(tween(200))
+                                                    fadeOut(tween(60))
                                                 } else {
                                                     fadeOut(tween(160)) + slideOutHorizontally(animationSpec = tween(180)) { it / 6 }
                                                 }
@@ -2581,7 +2581,7 @@ class MainActivity : ComponentActivity() {
                                             } else if (initialState.destination.route in topLevelScreens &&
                                                 targetState.destination.route in topLevelScreens
                                             ) {
-                                                fadeIn(tween(250))
+                                                fadeIn(tween(90))
                                             } else {
                                                 fadeIn(tween(210)) +
                                                     scaleIn(animationSpec = colorOsOpenSpring(), initialScale = 0.97f) +
@@ -2594,7 +2594,7 @@ class MainActivity : ComponentActivity() {
                                             } else if (initialState.destination.route in topLevelScreens &&
                                                 targetState.destination.route in topLevelScreens
                                             ) {
-                                                fadeOut(tween(200))
+                                                fadeOut(tween(60))
                                             } else {
                                                 fadeOut(tween(155)) +
                                                     scaleOut(animationSpec = tween(180), targetScale = 0.97f) +
