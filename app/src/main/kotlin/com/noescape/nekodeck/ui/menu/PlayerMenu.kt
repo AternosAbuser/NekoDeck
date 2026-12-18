@@ -174,6 +174,7 @@ fun PlayerMenu(
     val lowDataModeActive = rememberLowDataModeActive()
     val canvasNetworkAllowed by playerConnection.canvasNetworkAllowed.collectAsStateWithLifecycle()
     val isCanvasArtworkRefetching by playerConnection.isCanvasArtworkRefetching.collectAsStateWithLifecycle()
+    val currentLyrics by playerConnection.currentLyrics.collectAsStateWithLifecycle(initialValue = null)
     val (speedDialSongIds, onSpeedDialSongIdsChange) = rememberPreference(SpeedDialSongIdsKey, "")
     val speedDialPins = remember(speedDialSongIds) { parseSpeedDialPins(speedDialSongIds) }
     val songPin = remember(mediaMetadata.id) { SpeedDialPin(type = SpeedDialPinType.SONG, id = mediaMetadata.id) }
@@ -654,14 +655,20 @@ fun PlayerMenu(
                                     text = "Share card",
                                     onClick = {
                                         val appContext = context.applicationContext
+                                        val posMs = playerConnection.player.currentPosition.coerceAtLeast(0L)
+                                        val rawLyrics = currentLyrics?.lyrics
                                         onDismiss()
                                         kotlinx.coroutines.CoroutineScope(
                                             kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main.immediate,
                                         ).launch {
                                             runCatching {
+                                                val activeLyric =
+                                                    com.noescape.nekodeck.ui.player.NowPlayingShareCard
+                                                        .resolveActiveLyricLine(rawLyrics, posMs)
                                                 com.noescape.nekodeck.ui.player.NowPlayingShareCard.share(
                                                     context = appContext,
                                                     mediaMetadata = mediaMetadata,
+                                                    currentLyricLine = activeLyric,
                                                 )
                                             }
                                         }
