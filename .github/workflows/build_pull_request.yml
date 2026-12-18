@@ -21,7 +21,10 @@ jobs:
           python-version: '3.15'
 
       - name: Generate translation contributor credits
-        run: python scripts/generate_translation_contributors.py
+        run: |
+          if [ -f scripts/generate_translation_contributors.py ]; then
+            python scripts/generate_translation_contributors.py
+          fi
 
       - name: Set up JDK 21
         uses: actions/setup-java@v6

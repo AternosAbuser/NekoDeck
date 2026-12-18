@@ -64,7 +64,9 @@ android {
     compileSdkMinor = 2
 
     defaultConfig {
-    applicationId = "com.noescape.nekodeck"
+    // Fork/clone app id: installs side-by-side with the official NekoDeck
+    // (com.noescape.nekodeck) instead of replacing it.
+    applicationId = "com.noescape.nekodeck.perf"
         minSdk = 26
         targetSdk = 37
         versionCode = 142
@@ -210,12 +212,16 @@ android {
 
     buildTypes {
         release {
+            // Never fall back to the debug keystore. A release build is either
+            // signed with the real release key or produced unsigned for the CI
+            // signing step - it must never ship as a debug-signed "release" app.
             signingConfig =
                 if (hasReleaseSigningConfig) {
                     signingConfigs.getByName("release")
                 } else {
-                    signingConfigs.getByName("debug")
+                    null
                 }
+            isDebuggable = false
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(

@@ -7,6 +7,7 @@
 
 package com.noescape.nekodeck.utils
 
+import com.noescape.nekodeck.BuildConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import timber.log.Timber
@@ -32,9 +33,22 @@ object GlobalLog {
         tag: String?,
         message: String,
     ) {
+        // The in-app log capture is a debug/nightly tool. Skipping it in release
+        // avoids an allocation + O(n) list copy on every log call.
+        if (!BuildConfig.DEBUG && !BuildConfig.LEAK_CANARY_TOGGLE_AVAILABLE) return
         val entry = LogEntry(System.currentTimeMillis(), level, tag, message)
-        val new = (_logs.value + entry).takeLast(MAX_ENTRIES)
-        _logs.value = new
+        synchronized(this) {
+            val current = _logs.value
+            _logs.value =
+                if (current.size < MAX_ENTRIES) {
+                    current + entry
+                } else {
+                    ArrayList<LogEntry>(MAX_ENTRIES).apply {
+                        addAll(current.subList(1, current.size))
+                        add(entry)
+                    }
+                }
+        }
     }
 
     fun clear() {
