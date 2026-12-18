@@ -7,12 +7,14 @@
 package com.noescape.nekodeck.ui.component
 
 import android.os.SystemClock
+import android.view.HapticFeedbackConstants
 import android.view.ViewConfiguration
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,8 +40,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -53,7 +59,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.painterResource
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -93,16 +105,28 @@ fun FloatingNavigationToolbar(
     val isDark = pureBlack || colorScheme.surface.luminance() < 0.5f
 
     val selectedIndex = primaryTabs.indexOfFirst(isSelected)
-    val crispSpring = remember { spring<Float>(dampingRatio = 0.88f, stiffness = 780f) }
+    val view = LocalView.current
+    val layoutDir = LocalLayoutDirection.current
+    var dragSlotPosition by remember { mutableStateOf<Float?>(null) }
+    var dockWidthPx by remember { mutableFloatStateOf(0f) }
+    var lastHapticSlot by remember { mutableIntStateOf(-1) }
+
+    val liquidSpring = remember { spring<Float>(dampingRatio = 0.72f, stiffness = 460f) }
+    val targetSlot = dragSlotPosition ?: selectedIndex.coerceAtLeast(0).toFloat()
     val lensPosition = animateFloatAsState(
-        targetValue = selectedIndex.coerceAtLeast(0).toFloat(),
-        animationSpec = if (animationsDisabled) snap() else crispSpring,
+        targetValue = targetSlot,
+        animationSpec = if (animationsDisabled || dragSlotPosition != null) snap() else liquidSpring,
         label = "nekodeckDockLensPos",
     )
     val lensAlpha = animateFloatAsState(
-        targetValue = if (selectedIndex >= 0) 1f else 0f,
+        targetValue = if (selectedIndex >= 0 || dragSlotPosition != null) 1f else 0f,
         animationSpec = if (animationsDisabled) snap() else motionScheme.fastEffectsSpec(),
         label = "nekodeckDockLensAlpha",
+    )
+    val lensScaleY = animateFloatAsState(
+        targetValue = if (dragSlotPosition != null) 1.08f else 1f,
+        animationSpec = if (animationsDisabled) snap() else com.noescape.nekodeck.ui.theme.SonoraMotion.buttonSpring(),
+        label = "nekodeckDockLensScaleY",
     )
 
     val lensTopFill = if (isDark) Color.White.copy(alpha = 0.22f) else colorScheme.primary.copy(alpha = 0.16f)
@@ -147,11 +171,60 @@ fun FloatingNavigationToolbar(
                             Modifier
                                 .fillMaxSize()
                                 .padding(horizontal = 6.dp, vertical = 5.dp)
-                                .drawWithCache {
+                                .onSizeChanged { dockWidthPx = it.width.toFloat() }
+                                .pointerInput(primaryTabs, layoutDir) {
+                                    if (primaryTabs.size <= 1) return@pointerInput
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { offset ->
+                                            val slotW = (dockWidthPx / primaryTabs.size).coerceAtLeast(1f)
+                                            val rawSlot =
+                                                if (layoutDir == LayoutDirection.Ltr) {
+                                                    (offset.x / slotW) - 0.5f
+                                                } else {
+                                                    ((dockWidthPx - offset.x) / slotW) - 0.5f
+                                                }
+                                            val clamped = rawSlot.coerceIn(0f, primaryTabs.lastIndex.toFloat())
+                                            dragSlotPosition = clamped
+                                            lastHapticSlot = clamped.roundToInt()
+                                        },
+                                        onHorizontalDrag = { change, dragAmount ->
+                                            change.consume()
+                                            val slotW = (dockWidthPx / primaryTabs.size).coerceAtLeast(1f)
+                                            val deltaSlot = (if (layoutDir == LayoutDirection.Ltr) dragAmount else -dragAmount) / slotW
+                                            val current = dragSlotPosition ?: selectedIndex.coerceAtLeast(0).toFloat()
+                                            val next = (current + deltaSlot).coerceIn(0f, primaryTabs.lastIndex.toFloat())
+                                            dragSlotPosition = next
+                                            val nearest = next.roundToInt().coerceIn(0, primaryTabs.lastIndex)
+                                            if (nearest != lastHapticSlot) {
+                                                lastHapticSlot = nearest
+                                                view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                                val targetScreen = primaryTabs[nearest]
+                                                if (!isSelected(targetScreen)) {
+                                                    onItemClick(targetScreen, false)
+                                                }
+                                            }
+                                        },
+                                        onDragEnd = {
+                                            val finalIdx = (dragSlotPosition ?: selectedIndex.coerceAtLeast(0).toFloat())
+                                                .roundToInt()
+                                                .coerceIn(0, primaryTabs.lastIndex)
+                                            dragSlotPosition = null
+                                            lastHapticSlot = -1
+                                            val targetScreen = primaryTabs[finalIdx]
+                                            if (!isSelected(targetScreen)) {
+                                                onItemClick(targetScreen, false)
+                                            }
+                                        },
+                                        onDragCancel = {
+                                            dragSlotPosition = null
+                                            lastHapticSlot = -1
+                                        },
+                                    )
+                                }.drawWithCache {
                                     val count = primaryTabs.size.coerceAtLeast(1)
                                     val slotWidth = size.width / count
                                     val horizontalInset = 2.dp.toPx()
-                                    val lensWidth = (slotWidth - horizontalInset * 2f).coerceAtLeast(0f)
+                                    val baseLensWidth = (slotWidth - horizontalInset * 2f).coerceAtLeast(0f)
                                     val lensHeight = size.height
                                     val cornerRadius = CornerRadius(lensHeight / 2f, lensHeight / 2f)
                                     val strokeWidth = 1.dp.toPx()
@@ -167,27 +240,35 @@ fun FloatingNavigationToolbar(
                                         )
                                     onDrawBehind {
                                         val alpha = lensAlpha.value
-                                        if (alpha > 0.01f && lensWidth > strokeWidth) {
+                                        if (alpha > 0.01f && baseLensWidth > strokeWidth) {
                                             val clampedPos = lensPosition.value.coerceIn(0f, (count - 1).toFloat())
-                                            val left =
-                                                (
-                                                    if (layoutDirection == LayoutDirection.Ltr) {
-                                                        clampedPos * slotWidth
-                                                    } else {
-                                                        size.width - (clampedPos + 1f) * slotWidth
-                                                    }
-                                                ) + horizontalInset
+                                            val travelStretch =
+                                                if (dragSlotPosition != null) {
+                                                    0.12f
+                                                } else {
+                                                    (abs(clampedPos - targetSlot) * 0.24f).coerceAtMost(0.24f)
+                                                }
+                                            val lensWidth = baseLensWidth * (1f + travelStretch)
+                                            val drawnHeight = lensHeight * lensScaleY.value
+                                            val topOffset = (lensHeight - drawnHeight) / 2f
+                                            val centerSlotX =
+                                                if (layoutDirection == LayoutDirection.Ltr) {
+                                                    (clampedPos + 0.5f) * slotWidth
+                                                } else {
+                                                    size.width - (clampedPos + 0.5f) * slotWidth
+                                                }
+                                            val left = (centerSlotX - lensWidth / 2f).coerceIn(0f, (size.width - lensWidth).coerceAtLeast(0f))
                                             drawRoundRect(
                                                 brush = lensBrush,
-                                                topLeft = Offset(left, 0f),
-                                                size = Size(lensWidth, lensHeight),
+                                                topLeft = Offset(left, topOffset),
+                                                size = Size(lensWidth, drawnHeight),
                                                 cornerRadius = cornerRadius,
                                                 alpha = alpha,
                                             )
                                             drawRoundRect(
                                                 brush = rimBrush,
-                                                topLeft = Offset(left + strokeWidth / 2f, strokeWidth / 2f),
-                                                size = Size(lensWidth - strokeWidth, lensHeight - strokeWidth),
+                                                topLeft = Offset(left + strokeWidth / 2f, topOffset + strokeWidth / 2f),
+                                                size = Size(lensWidth - strokeWidth, drawnHeight - strokeWidth),
                                                 cornerRadius = cornerRadius,
                                                 style = Stroke(width = strokeWidth),
                                                 alpha = alpha,

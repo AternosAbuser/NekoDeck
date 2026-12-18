@@ -2,6 +2,7 @@
 
 package com.noescape.nekodeck.ui.player
 
+import android.os.Build
 import android.os.SystemClock
 import android.view.HapticFeedbackConstants
 import androidx.activity.compose.BackHandler
@@ -10,6 +11,10 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -58,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -628,42 +634,68 @@ private fun KaraokeStageLyricsBody(
     val currentLine = lines.getOrNull(currentIndex)
     val nextLine = lines.getOrNull(currentIndex + 1)
 
+    val inactiveBlurModifier =
+        if (!reduceMotion && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Modifier.blur(1.5.dp)
+        } else {
+            Modifier
+        }
+
     Column(
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(22.dp, Alignment.CenterVertically),
     ) {
-        // Previous line (faded)
+        // Previous line (faded + soft iOS depth blur)
         Box(
             modifier =
                 Modifier
                     .fillMaxWidth()
+                    .then(inactiveBlurModifier)
                     .clickable(enabled = prevLine != null) {
                         prevLine?.let { onSeekToLine(it.startMs) }
                     },
             contentAlignment = Alignment.Center,
         ) {
-            Text(
-                text = prevLine?.text.orEmpty(),
-                fontFamily = lyricsFontFamily,
-                fontSize = 18.sp,
-                lineHeight = 24.sp,
-                fontWeight = FontWeight.Medium,
-                color = Color.White.copy(alpha = 0.34f),
-                textAlign = TextAlign.Center,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-            )
+            AnimatedContent(
+                targetState = prevLine?.text.orEmpty(),
+                transitionSpec = {
+                    if (reduceMotion) {
+                        fadeIn(snap()) togetherWith fadeOut(snap())
+                    } else {
+                        (slideInVertically(SonoraMotion.coverSpring()) { it / 3 } + fadeIn(SonoraMotion.glowSpring())) togetherWith
+                            (slideOutVertically(SonoraMotion.glowSpring()) { -it / 3 } + fadeOut(SonoraMotion.glowSpring()))
+                    }
+                },
+                label = "karaokePrevLine",
+            ) { text ->
+                Text(
+                    text = text,
+                    fontFamily = lyricsFontFamily,
+                    fontSize = 18.sp,
+                    lineHeight = 24.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White.copy(alpha = 0.34f),
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
         }
 
-        // Current line (big, word-by-word fill when word-synced, bright highlight when line-synced)
+        // Current line (iOS-style upward spring glide + scale + word lift)
         AnimatedContent(
             targetState = currentLine,
             transitionSpec = {
                 if (reduceMotion) {
                     fadeIn(snap()) togetherWith fadeOut(snap())
                 } else {
-                    fadeIn(SonoraMotion.coverSpring()) togetherWith fadeOut(SonoraMotion.glowSpring())
+                    (slideInVertically(SonoraMotion.coverSpring()) { it / 3 } +
+                        scaleIn(SonoraMotion.coverSpring(), initialScale = 0.94f) +
+                        fadeIn(SonoraMotion.coverSpring())) togetherWith
+                        (slideOutVertically(SonoraMotion.glowSpring()) { -it / 3 } +
+                            scaleOut(SonoraMotion.glowSpring(), targetScale = 0.94f) +
+                            fadeOut(SonoraMotion.glowSpring()))
                 }
             },
             label = "karaokeCurrentLine",
@@ -685,9 +717,14 @@ private fun KaraokeStageLyricsBody(
                         )
                         val isActiveWord = positionMs in word.startMs..word.endMs
                         val scale by animateFloatAsState(
-                            targetValue = if (isActiveWord && !reduceMotion) 1.06f else 1f,
+                            targetValue = if (isActiveWord && !reduceMotion) 1.07f else 1f,
                             animationSpec = if (reduceMotion) snap() else SonoraMotion.buttonSpring(),
                             label = "karaokeWordScale",
+                        )
+                        val liftPx by animateFloatAsState(
+                            targetValue = if (isActiveWord && !reduceMotion) -5f else 0f,
+                            animationSpec = if (reduceMotion) snap() else SonoraMotion.buttonSpring(),
+                            label = "karaokeWordLift",
                         )
                         Text(
                             text = word.text,
@@ -701,6 +738,7 @@ private fun KaraokeStageLyricsBody(
                                     .graphicsLayer {
                                         scaleX = scale
                                         scaleY = scale
+                                        translationY = liftPx
                                     }.drawBehind {
                                         if (progress > 0.02f) {
                                             drawLine(
