@@ -64,7 +64,9 @@ android {
     compileSdkMinor = 2
 
     defaultConfig {
-    applicationId = "com.noescape.nekodeck"
+    // Fork/clone app id: installs side-by-side with the official NekoDeck
+    // (com.noescape.nekodeck) instead of replacing it.
+    applicationId = "com.noescape.nekodeck.perf"
         minSdk = 26
         targetSdk = 37
         versionCode = 142
