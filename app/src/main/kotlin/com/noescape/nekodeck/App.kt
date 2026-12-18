@@ -125,16 +125,21 @@ class App :
         }
         BotGuardTokenGenerator.initialize(this)
         PreferenceStore.start(this)
-        LeakCanaryController.initialize(this)
-        if (BuildConfig.DEBUG) {
-            Timber.plant(Timber.DebugTree())
-        }
-        try {
-            Timber.plant(
-                com.noescape.nekodeck.utils
-                    .GlobalLogTree(),
-            )
-        } catch (_: Exception) {
+        if (BuildConfig.DEBUG || BuildConfig.LEAK_CANARY_TOGGLE_AVAILABLE) {
+            LeakCanaryController.initialize(this)
+            // Debug/nightly only. Planting a logging tree in release builds makes
+            // every Timber call allocate and mutate an in-memory log buffer in hot
+            // paths (playback, networking, UI). Release ships with zero trees.
+            if (BuildConfig.DEBUG) {
+                Timber.plant(Timber.DebugTree())
+            }
+            try {
+                Timber.plant(
+                    com.noescape.nekodeck.utils
+                        .GlobalLogTree(),
+                )
+            } catch (_: Exception) {
+            }
         }
 
         initializeGatekeeper()

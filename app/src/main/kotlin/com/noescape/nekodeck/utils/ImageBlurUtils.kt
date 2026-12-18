@@ -8,11 +8,26 @@
 package com.noescape.nekodeck.utils
 
 import android.graphics.Bitmap
+import android.util.LruCache
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 
 object ImageBlurUtils {
+    // The stack-blur division table is large (256 * divSum ints, up to ~2.4 MB for
+    // radius 48) and only depends on the radius. Caching it avoids re-allocating a
+    // multi-hundred-KB array on every artwork blur (a GC churn source while scrolling).
+    private val divTableCache = LruCache<Int, IntArray>(2)
+
+    private fun divTableFor(radius: Int): IntArray {
+        synchronized(divTableCache) { divTableCache.get(radius) }?.let { return it }
+        val div = radius + radius + 1
+        val divSum = ((div + 1) shr 1).let { it * it }
+        val table = IntArray(256 * divSum) { it / divSum }
+        synchronized(divTableCache) { divTableCache.put(radius, table) }
+        return table
+    }
+
     /**
      * Apply a stack blur to a bitmap. For large bitmaps (>720px on longest side),
      * the image is downscaled before blurring for performance.
@@ -70,8 +85,7 @@ object ImageBlurUtils {
         val green = IntArray(width * height)
         val blue = IntArray(width * height)
         val vMin = IntArray(max(width, height))
-        val divSum = ((div + 1) shr 1).let { it * it }
-        val divTable = IntArray(256 * divSum) { it / divSum }
+        val divTable = divTableFor(radius)
         val stack = Array(div) { IntArray(3) }
 
         var yi = 0

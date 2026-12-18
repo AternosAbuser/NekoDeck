@@ -12,8 +12,29 @@
 #   public *;
 #}
 
--dontobfuscate
+# R8 obfuscation is enabled for release builds: it shrinks the DEX, speeds up
+# class loading / cold start and makes reverse engineering harder.
+# (Upstream had `-dontobfuscate` here, which kept every class name and made
+# release APKs look like debug builds.)
 -keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
+
+## WebView JavaScript bridges (YouTube login + BotGuard token flows)
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
+
+## Reflection: artist name lookup in ListenBrainzManager uses getName()/name on
+## the entity model, so keep that model's member names intact.
+-keep class com.noescape.nekodeck.db.entities.Artist { *; }
+
+## Release logging: strip verbose/debug/info Timber calls (and their argument
+## formatting) from release APKs. Warnings and errors stay for diagnostics.
+-assumenosideeffects class timber.log.Timber {
+    public static void v(...);
+    public static void d(...);
+    public static void i(...);
+}
 
 ## Kotlin Serialization
 # Keep `Companion` object fields of serializable classes.
