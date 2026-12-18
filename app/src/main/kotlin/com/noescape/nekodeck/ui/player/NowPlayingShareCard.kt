@@ -65,7 +65,7 @@ object NowPlayingShareCard {
         val artworkBitmap = loadArtwork(context, mediaMetadata.thumbnailUrl)
         val cardFile =
             withContext(Dispatchers.Default) {
-                val cardBitmap = renderBitmap(context, mediaMetadata, artworkBitmap, currentLyricLine)
+                val cardBitmap = renderBitmap(mediaMetadata, artworkBitmap, currentLyricLine)
                 val dir = File(context.cacheDir, "share_cards").apply { mkdirs() }
                 val safeId = mediaMetadata.id.replace(Regex("[^a-zA-Z0-9_-]"), "_").take(32)
                 val file = File(dir, "nekodeck_card_${safeId}.png")
@@ -113,7 +113,6 @@ object NowPlayingShareCard {
     }
 
     private fun renderBitmap(
-        context: Context,
         mediaMetadata: MediaMetadata,
         artwork: Bitmap?,
         currentLyricLine: String?,
@@ -122,31 +121,100 @@ object NowPlayingShareCard {
         val canvas = Canvas(output)
         canvas.drawColor(0xFF10131C.toInt())
 
-        // 1. Heavily blurred (~80) artwork scaled to fill
+        // 1. Heavily blurred (~80) artwork scaled to fill with dithering to prevent banding
         if (artwork != null) {
-            val thumb = Bitmap.createScaledBitmap(artwork, 160, 160, true)
-            val pass1 = ImageBlurUtils.blur(thumb, 40f)
-            val blurred = ImageBlurUtils.blur(pass1, 40f)
+            val thumb = Bitmap.createScaledBitmap(artwork, 240, 240, true)
+            val pass1 = ImageBlurUtils.blur(thumb, 44f)
+            val blurred = ImageBlurUtils.blur(pass1, 44f)
             val scale = maxOf(CARD_WIDTH.toFloat() / blurred.width, CARD_HEIGHT.toFloat() / blurred.height)
             val drawW = blurred.width * scale
             val drawH = blurred.height * scale
             val left = (CARD_WIDTH - drawW) / 2f
             val top = (CARD_HEIGHT - drawH) / 2f
             val dst = RectF(left, top, left + drawW, top + drawH)
-            canvas.drawBitmap(blurred, null, dst, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+            val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)
+            canvas.drawBitmap(blurred, null, dst, bgPaint)
             if (thumb !== pass1 && thumb !== blurred) thumb.recycle()
             if (pass1 !== blurred) pass1.recycle()
             blurred.recycle()
         }
 
-        // 2. ~45% dark scrim (keeps blurred artwork color rich, never flat grey)
-        val scrimPaint = Paint().apply { color = 0x73000000 }
+        // 2. Smooth dithered ~45% dark scrim (avoids gradient banding)
+        val scrimPaint =
+            Paint(Paint.DITHER_FLAG).apply {
+                shader =
+                    LinearGradient(
+                        0f,
+                        0f,
+                        0f,
+                        CARD_HEIGHT.toFloat(),
+                        intArrayOf(0x6E000000, 0x73000000, 0x7A000000),
+                        floatArrayOf(0f, 0.5f, 1f),
+                        Shader.TileMode.CLAMP,
+                    )
+            }
         canvas.drawRect(0f, 0f, CARD_WIDTH.toFloat(), CARD_HEIGHT.toFloat(), scrimPaint)
 
-        // 3. Center glass card + rounded artwork (inside safe zone y=250..1600)
-        val artSize = 640f
+        // Prepare text layouts first so the entire block is vertically balanced inside y=250..1600
+        val artSize = 660f
+        val textWidth = CARD_WIDTH - 160
+        val titlePaint =
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xFFFFFFFF.toInt()
+                textSize = 62f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+        val titleLayout =
+            StaticLayout.Builder
+                .obtain(mediaMetadata.title, 0, mediaMetadata.title.length, titlePaint, textWidth)
+                .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                .setMaxLines(2)
+                .setEllipsize(TextUtils.TruncateAt.END)
+                .build()
+
+        val artistText = mediaMetadata.artists.joinToString(", ") { it.name }.ifBlank { "Unknown Artist" }
+        val artistPaint =
+            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xCCFFFFFF.toInt()
+                textSize = 40f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+            }
+        val artistLayout =
+            StaticLayout.Builder
+                .obtain(artistText, 0, artistText.length, artistPaint, textWidth)
+                .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                .setMaxLines(2)
+                .setEllipsize(TextUtils.TruncateAt.END)
+                .build()
+
+        val trimmedLyric = currentLyricLine?.trim()?.takeIf { it.isNotEmpty() }
+        val lyricLayout =
+            trimmedLyric?.let { lyric ->
+                val quotedLyric = "“$lyric”"
+                val lyricPaint =
+                    TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                        color = 0xCCFFFFFF.toInt() // 80% white
+                        textSize = 40f
+                        typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
+                    }
+                StaticLayout.Builder
+                    .obtain(quotedLyric, 0, quotedLyric.length, lyricPaint, textWidth)
+                    .setAlignment(Layout.Alignment.ALIGN_CENTER)
+                    .setMaxLines(2)
+                    .setEllipsize(TextUtils.TruncateAt.END)
+                    .build()
+            }
+
+        val totalContentHeight =
+            artSize + 56f + titleLayout.height + 20f + artistLayout.height +
+                (lyricLayout?.let { 44f + it.height } ?: 0f)
+        val safeTop = 250f
+        val safeBottom = 1600f
+        val startY = (safeTop + ((safeBottom - safeTop) - totalContentHeight) / 2f).coerceAtLeast(safeTop)
+
+        // 3. Center glass card + rounded artwork
         val artLeft = (CARD_WIDTH - artSize) / 2f
-        val artTop = 310f
+        val artTop = startY
         val artRect = RectF(artLeft, artTop, artLeft + artSize, artTop + artSize)
         val artCorner = 52f
 
@@ -180,41 +248,11 @@ object NowPlayingShareCard {
         canvas.drawRoundRect(artRect, artCorner, artCorner, rimPaint)
 
         // 4. Title, Artist & optional synced lyric quote
-        val textWidth = (CARD_WIDTH - 160)
-        val titlePaint =
-            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xFFFFFFFF.toInt()
-                textSize = 62f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            }
-        val titleLayout =
-            StaticLayout.Builder
-                .obtain(mediaMetadata.title, 0, mediaMetadata.title.length, titlePaint, textWidth)
-                .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                .setMaxLines(2)
-                .setEllipsize(TextUtils.TruncateAt.END)
-                .build()
-
         val titleTop = artTop + artSize + 56f
         canvas.save()
         canvas.translate(80f, titleTop)
         titleLayout.draw(canvas)
         canvas.restore()
-
-        val artistText = mediaMetadata.artists.joinToString(", ") { it.name }.ifBlank { "Unknown Artist" }
-        val artistPaint =
-            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xCCFFFFFF.toInt()
-                textSize = 40f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-            }
-        val artistLayout =
-            StaticLayout.Builder
-                .obtain(artistText, 0, artistText.length, artistPaint, textWidth)
-                .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                .setMaxLines(2)
-                .setEllipsize(TextUtils.TruncateAt.END)
-                .build()
 
         val artistTop = titleTop + titleLayout.height + 20f
         canvas.save()
@@ -222,53 +260,13 @@ object NowPlayingShareCard {
         artistLayout.draw(canvas)
         canvas.restore()
 
-        val trimmedLyric = currentLyricLine?.trim()?.takeIf { it.isNotEmpty() }
-        if (trimmedLyric != null) {
-            val quotedLyric = "“$trimmedLyric”"
-            val lyricPaint =
-                TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                    color = 0xCCFFFFFF.toInt() // 80% white
-                    textSize = 40f
-                    typeface = Typeface.create(Typeface.DEFAULT, Typeface.ITALIC)
-                }
-            val lyricLayout =
-                StaticLayout.Builder
-                    .obtain(quotedLyric, 0, quotedLyric.length, lyricPaint, textWidth)
-                    .setAlignment(Layout.Alignment.ALIGN_CENTER)
-                    .setMaxLines(2)
-                    .setEllipsize(TextUtils.TruncateAt.END)
-                    .build()
-            val lyricTop = artistTop + artistLayout.height + 40f
+        if (lyricLayout != null) {
+            val lyricTop = artistTop + artistLayout.height + 44f
             canvas.save()
             canvas.translate(80f, lyricTop)
             lyricLayout.draw(canvas)
             canvas.restore()
         }
-
-        // 5. Footer: small NekoDeck mascot + name inside IG Story safe zone (~y=1500)
-        val brandPaint =
-            TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = 0xE6FFFFFF.toInt()
-                textSize = 34f
-                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            }
-        val brandText = "NekoDeck"
-        val brandWidth = brandPaint.measureText(brandText)
-        val iconSize = 44
-        val gap = 16
-        val totalFooterWidth = iconSize + gap + brandWidth
-        val footerStartX = (CARD_WIDTH - totalFooterWidth) / 2f
-        val footerCenterY = 1500f
-
-        ContextCompat.getDrawable(context, R.drawable.ic_neko_mascot)?.let { mascot ->
-            val iconTop = (footerCenterY - iconSize / 2f).toInt()
-            val iconLeft = footerStartX.toInt()
-            mascot.setBounds(iconLeft, iconTop, iconLeft + iconSize, iconTop + iconSize)
-            mascot.draw(canvas)
-        }
-        val textMetrics = brandPaint.fontMetrics
-        val baselineY = footerCenterY - (textMetrics.ascent + textMetrics.descent) / 2f
-        canvas.drawText(brandText, footerStartX + iconSize + gap, baselineY, brandPaint)
 
         return output
     }
